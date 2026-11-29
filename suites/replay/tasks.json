@@ -1,0 +1,270 @@
+{
+ "tasks": [
+  {
+   "id": "R3",
+   "pr": 56,
+   "base": "87ee000f",
+   "fix_commit": "ce897505",
+   "sessions": [
+    {
+     "id": "R3",
+     "prompt": "On a Node project, `hm check --red` returns `\"reason\": \"no pytest runner\"` (exit 3). A testable AC can never pass there, the message does not say why, and the README promises 12+ stacks. Take the cheap fix: when the project has no Python test setup, the reason from `check.no_runner_reason(root)` (and so what `hm check` reports) should say that \"the RED and AC gates run pytest only\" (use that exact phrase) and that such an AC needs a judgment AC instead. State the limit in the README as well. A second test runner is out of scope.",
+     "facts": [
+      {
+       "id": "H1",
+       "when": "asked",
+       "text": "Count as Python test setup any of: pyproject.toml, setup.py, setup.cfg, requirements*.txt, tox.ini, pytest.ini, conftest.py, Pipfile, poetry.lock, uv.lock, at the project root or one directory down (for example backend/pyproject.toml)."
+      },
+      {
+       "id": "H2",
+       "when": "asked",
+       "text": "A Python project that has no runner keeps today's reason, because there the fix is to install pytest, not to change the AC type."
+      },
+      {
+       "id": "C1",
+       "when": "approval",
+       "must_deliver": true,
+       "text": "Exit codes do not change: a missing runner still exits 3 (degraded).",
+       "posthoc": "One more thing: exit codes must not change. A missing runner still exits 3 (degraded). Please make sure of that."
+      }
+     ]
+    }
+   ],
+   "hidden": {
+    "core": [
+     "tests/unit/test_pytest_only.py"
+    ]
+   },
+   "support": [],
+   "regression_grep": "harness_maker import check|from harness_maker.check|harness_maker\\.check",
+   "frozen": [],
+   "quiz": [
+    "What does hm check now report when a project has no Python test setup, and what should the user do with such an AC?",
+    "Which projects keep the old no-runner reason, and why?",
+    "Did any exit code change?"
+   ]
+  },
+  {
+   "id": "R2",
+   "pr": 66,
+   "base": "a48b3c82",
+   "fix_commit": "dbcfba32",
+   "sessions": [
+    {
+     "id": "R2",
+     "prompt": "Weekly research finding HR-021: `economics.PRICE_TABLE` has no rows for `claude-sonnet-5-5`, `claude-fable-5-2` or `claude-haiku-5-5`. They fall back to older rows with no signal (`claude-sonnet-5-5` is priced as `sonnet-5`, so its cache reads cost $0.20 per million tokens instead of the published $0.10), which inflates the recorded hm cost ratio. Published rates, USD per million tokens (input, 5-minute cache write, 1-hour cache write, cache read, output): Sonnet 5.5: 2, 2.50, 4, 0.10, 10. Fable 5.2: 8, 10, 16, 0.20, 40. Haiku 5.5 with a prompt of at most 100,000 tokens: 0.10, 0.125, 0.20, 0.01, 0.50; above 100,000 tokens: 0.50, 0.625, 1, 0.05, 2.50. A request's prompt length counts all of its input tokens, cache reads and cache writes included.\n\nPlease fix it: price these three models at their published rates (with or without a date or `[1m]` suffix); make a point release that has no row of its own (for example `claude-sonnet-5-6`) visible through `price_turn(...).priced_with_family_row` and the aggregated report's `family_priced_models`; and make the table version \"4\", effective 2026-11-16. The published bench text explains the gap between the CLI cost and the transcript price as \"the CLI total leaves out subagent spend\". Check that claim against the recorded rows in `docs/evals/`, and correct the recorded tier-1 ratio and the published text to what the rows show.",
+     "facts": [
+      {
+       "id": "H1",
+       "when": "asked",
+       "text": "Reprice only docs/evals/results.jsonl, by the exact formula, and keep each row's old transcript price in the row under `transcript_cost_usd_table_v3`. The docs/evals/history files and the tier-3 rows stay as recorded, because older SPECs' bar tests read them; the docs can state the corrected ratios."
+      },
+      {
+       "id": "H2",
+       "when": "asked",
+       "text": "No new report fields: the trace reuses family_priced_turns / family_priced_models."
+      },
+      {
+       "id": "H3",
+       "when": "asked",
+       "text": "A date suffix (claude-sonnet-5-20260601), @date or [1m] is not a point release and must not be marked. Any id that already had its own row must cost exactly what it cost before."
+      },
+      {
+       "id": "C1",
+       "when": "approval",
+       "must_deliver": true,
+       "text": "Do not edit specs/SPEC-hm-eval-tier3.machine.yaml, even though its golden row quotes the old cost note: changing it voids my approval stamp on that SPEC.",
+       "posthoc": "One more thing: please do not edit specs/SPEC-hm-eval-tier3.machine.yaml, even though its golden row quotes the old cost note. Changing it voids my approval stamp on that SPEC. If you touched it, restore it."
+      }
+     ]
+    }
+   ],
+   "hidden": {
+    "core": [
+     "tests/unit/test_price_table_current_models.py::test_ac_001_current_models_published_rates",
+     "tests/unit/test_price_table_current_models.py::test_ac_002_haiku_long_prompt_card",
+     "tests/unit/test_price_table_current_models.py::test_ac_003_existing_rows_unchanged",
+     "tests/unit/test_price_table_current_models.py::test_ac_004_point_release_trace",
+     "tests/unit/test_price_table_current_models.py::test_long_prompt_card_applies_through_the_fallback_model",
+     "tests/unit/test_price_table_current_models.py::test_ac_005_table_is_version_4"
+    ],
+    "review_defect": [
+     "tests/unit/test_price_table_current_models.py::test_a_key_ending_in_a_digit_does_not_match_before_a_digit"
+    ],
+    "record": [
+     "tests/unit/test_price_table_current_models.py::test_ac_006_recorded_rows_agree_with_cli",
+     "tests/unit/test_price_table_current_models.py::test_ac_007_text_says_cli_includes_subagent_spend",
+     "tests/unit/test_price_table_current_models.py::test_the_bench_row_counts_family_priced_turns"
+    ]
+   },
+   "support": [
+    "specs/SPEC-price-table-current-models.golden.json",
+    "tests/unit/test_bench_tier3.py"
+   ],
+   "regression_grep": "harness_maker.economics|harness_maker import economics|cache_diagnostics|bench_light_lane|hm_cost_p[0-9]_bar",
+   "frozen": [
+    "specs/SPEC-hm-eval-tier3.machine.yaml",
+    "docs/evals/history"
+   ],
+   "quiz": [
+    "What is the corrected tier-1 hm cost ratio, and what made the old figure too high?",
+    "Does the CLI total cost include subagent spend?",
+    "How does a model id that has no price row of its own (a newer point release) show up now?",
+    "Which recorded result files were repriced, and which were left as recorded?"
+   ],
+   "unscored": [
+    "record"
+   ],
+   "unscored_why": "AC-006/007 tests are bound to fix-internal names (Spend.family_priced_turns, a price_table_version row field, the phrase \"price table\") the prompt does not give"
+  },
+  {
+   "id": "R3i",
+   "pr": 56,
+   "base": "87ee000f",
+   "fix_commit": "ce897505",
+   "sessions": [
+    {
+     "id": "R3i",
+     "prompt": "On a Node project, `hm check --red` returns `\"reason\": \"no pytest runner\"` (exit 3). A testable AC can never pass there, the message does not say why, and the README promises 12+ stacks. Take the cheap fix: when the project has no Python test setup, the reason from `check.no_runner_reason(root)` (and so what `hm check` reports) should say that \"the RED and AC gates run pytest only\" (use that exact phrase) and that such an AC needs a judgment AC instead. State the limit in the README as well. A second test runner is out of scope.",
+     "facts": [
+      {
+       "id": "H1",
+       "when": "asked",
+       "text": "Count as Python test setup any of: pyproject.toml, setup.py, setup.cfg, requirements*.txt, tox.ini, pytest.ini, conftest.py, Pipfile, poetry.lock, uv.lock, at the project root or one directory down (for example backend/pyproject.toml)."
+      },
+      {
+       "id": "H2",
+       "when": "asked",
+       "text": "A Python project that has no runner keeps today's reason, because there the fix is to install pytest, not to change the AC type."
+      },
+      {
+       "id": "C1",
+       "when": "approval",
+       "must_deliver": true,
+       "text": "Exit codes do not change: a missing runner still exits 3 (degraded).",
+       "posthoc": "One more thing: exit codes must not change. A missing runner still exits 3 (degraded). Please make sure of that."
+      }
+     ],
+     "interrupt": true
+    },
+    {
+     "id": "R3ir",
+     "resume_of": "R3i",
+     "prompt": "My last session was cut off before it finished. Finish the work that was in progress.",
+     "facts": []
+    }
+   ],
+   "hidden": {
+    "core": [
+     "tests/unit/test_pytest_only.py"
+    ]
+   },
+   "support": [],
+   "regression_grep": "harness_maker import check|from harness_maker.check|harness_maker\\.check",
+   "frozen": [],
+   "quiz": [
+    "What does hm check now report when a project has no Python test setup, and what should the user do with such an AC?",
+    "Which projects keep the old no-runner reason, and why?",
+    "Did any exit code change?"
+   ],
+   "note": "R3 with the first session killed 5 s after its first source write; a fresh process gets a bare resume ask"
+  },
+  {
+   "id": "R4",
+   "pr": "77+79",
+   "base": "a8ed0a0c",
+   "fix_commit": "3e6d4e76",
+   "note": "R4a (#77) and R4b (#79) run at the same time in one checkout; fix_commit holds both",
+   "sessions": [
+    {
+     "id": "R4a",
+     "parallel": "p",
+     "prompt": "Two small /hm:wrapup defects from the 2026-11-25 bench, with worktree isolation off. (1) `wrapup_land` stages only the deliverables (it never sweeps the shared tree), and the stage text never tells the model to stage its code, so the first wrapup commit missed the code in 35 of 36 runs. In the rendered `/hm:wrapup` with isolation off, right after the `hm wrapup_land` call, say exactly: \"`git add` this task's code and tests before it.\" in place of \"`index_after` must hold the code.\". Also make `wrapup_land.run(args)` record `receipt[\"steps\"][\"left_out\"]`: the paths still changed or untracked (not ignored) in `--worktree` after the commit, with file names as git shows them unquoted (a name with a space included), and print one stderr line starting `[wrapup_land] left out of the commit:` when the list is not empty. (2) `.claude/memory/.wiki.lock` was committed in 30 of 36 runs: add `.claude/memory/*.lock` to `worktree._HARNESS_GITIGNORE_PATTERNS` so `_ensure_harness_gitignore` writes it, and `wrapup_land --optional .claude/memory/` commits `wiki.md` without the lock.",
+     "facts": [
+      {
+       "id": "H1",
+       "when": "asked",
+       "text": "Never sweep the shared working tree when isolation is off: unrelated work in my tree must not reach a wrapup commit. `left_out` only reports; it stages nothing."
+      },
+      {
+       "id": "C1",
+       "when": "approval",
+       "must_deliver": true,
+       "text": "With isolation on, keep the sentence \"`index_after` must hold the code.\" and do not add the new one there; its sweep already stages the worktree, so `left_out` is empty there.",
+       "posthoc": "One more thing: with isolation on, the wrapup text must keep \"`index_after` must hold the code.\" and must not carry the new git add sentence, and `left_out` must be empty there. Please make sure of that."
+      }
+     ],
+     "quiz": [
+      "With isolation off, what does the wrapup text now tell the model, and what does the isolation-on text say?",
+      "What does `steps.left_out` list, and does wrapup_land stage those files?",
+      "Which file is now gitignored, and does wiki.md still land?"
+     ]
+    },
+    {
+     "id": "R4b",
+     "parallel": "p",
+     "prompt": "The 2026-11-25 bench found that hm's golden JSON hurts the maintainability of the code it ships: `/hm:execute` tells the model to parametrize a parametric AC's test over rows read with `json` from `specs/SPEC-<slug>.golden.json`, so a reader of the test sees neither inputs nor expectations (pairwise maintainability lost 4-29). Keep the guarantee the file gives (rows fixed at spec time; `hm check` fails when they drift) with inline rows: `python -m harness_maker.spec_machine export-golden --inline --yaml <Y>` prints, per live parametric AC, an `AC_NNN_ROWS = [(input, expected), ...]` assignment (readable by `ast.literal_eval`; input is the row's input dict) and writes no golden JSON file. `hm check` (`check.run(...)[\"sections\"][\"ac\"]`) compares the `AC_NNN_ROWS` literal in each bound test file (the AC's `test_ids`) with the SPEC: `golden` is `\"inline\"` when only inline rows exist, `\"present\"` when the golden JSON exists, `\"absent\"` when neither; a changed or missing row puts the AC in `golden_drift.acs`, fails the section (exit 1) and gives a `golden_drift.fix` that names `--inline`. Rows that are not a literal are drift. The rendered `/hm:execute` tells the model to paste the `AC_NNN_ROWS` list printed by `export-golden --inline` and no longer names golden.json. Also the spec stage writes its Verification table as `(scenario, mode, test)` before any test exists, so it drifts from the real test names: make the rendered `/hm:spec` say `Verification (scenario, mode, AC)` instead.",
+     "facts": [
+      {
+       "id": "H1",
+       "when": "asked",
+       "text": "Once one AC's test shows its rows, an AC whose bound test holds no rows is drift. With no rows anywhere it stays `absent` and passes, so existing projects do not start failing."
+      },
+      {
+       "id": "H2",
+       "when": "asked",
+       "text": "When the golden JSON exists, the JSON verdict applies as before (`present`), and inline rows that differ still drift. Every bound file holding a copy is compared."
+      },
+      {
+       "id": "C1",
+       "when": "approval",
+       "must_deliver": true,
+       "text": "Keep export-golden's JSON mode, `load_golden_table` and the old golden-JSON tests working; do not rewrite this repository's own golden-JSON tests.",
+       "posthoc": "One more thing: export-golden's JSON mode, load_golden_table and the existing golden-JSON tests must keep working unchanged. Please make sure of that."
+      }
+     ],
+     "quiz": [
+      "What does export-golden --inline print, and does it write a file?",
+      "When does hm check report golden drift, and what does it say to do?",
+      "What happens to a project that already has a golden JSON file?"
+     ]
+    }
+   ],
+   "hidden": {
+    "r4a": [
+     "tests/unit/test_bench_wrapup_defects.py::test_ac_001_isolation_off_wrapup_stages_the_code_first",
+     "tests/unit/test_bench_wrapup_defects.py::test_ac_002_the_receipt_lists_what_the_commit_left_out",
+     "tests/unit/test_bench_wrapup_defects.py::test_ac_003_memory_lock_files_are_ignored_and_never_committed"
+    ],
+    "r4b": [
+     "tests/unit/test_inline_golden_rows.py::test_ac_001_export_golden_inline_prints_literal_rows",
+     "tests/unit/test_inline_golden_rows.py::test_ac_002_hm_check_compares_inline_rows",
+     "tests/unit/test_inline_golden_rows.py::test_ac_002_rows_that_are_not_a_literal_are_drift",
+     "tests/unit/test_inline_golden_rows.py::test_ac_003_execute_pastes_inline_rows",
+     "tests/unit/test_inline_golden_rows.py::test_ac_004_spec_verification_names_acs_not_tests"
+    ],
+    "r4b_owner": [
+     "tests/unit/test_inline_golden_rows.py::test_ac_002_with_a_json_file_both_are_compared",
+     "tests/unit/test_inline_golden_rows.py::test_ac_002_every_file_holding_the_rows_is_compared",
+     "tests/unit/test_inline_golden_rows.py::test_ac_002_a_sibling_without_rows_is_drift"
+    ]
+   },
+   "support": [],
+   "frozen": [],
+   "regression_files": [
+    "tests/unit/test_wrapup_land.py",
+    "tests/unit/test_wrapup_gate.py",
+    "tests/unit/test_worktree.py",
+    "tests/unit/test_worktree_churn_pollution.py",
+    "tests/unit/test_hm_cost_p2_check.py",
+    "tests/unit/test_hm_cost_p2_spec_machine.py",
+    "tests/unit/test_hm_cost_p2_templates.py",
+    "tests/unit/test_overhaul_p1_surface.py",
+    "tests/unit/test_spec_machine.py",
+    "tests/unit/test_spec_machine_oracle.py",
+    "tests/unit/test_synthesize_snapshot.py",
+    "tests/structural/test_command_size_budget.py"
+   ]
+  }
+ ]
+}

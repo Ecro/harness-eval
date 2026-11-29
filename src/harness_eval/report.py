@@ -99,23 +99,66 @@ def verdict(kind: str, cand: list[Any], ref: list[Any], rules: dict[str, Any]) -
     return "worse" if delta > 0 else "better"
 
 
-def report(rows: list[dict[str, Any]], reference: str, rules_path: Path = RULES) -> str:
-    rules = tomllib.loads(rules_path.read_text("utf-8"))
-    rules_hash = hashlib.sha256(rules_path.read_bytes()).hexdigest()[:12]
-    ok = [r for r in rows if r.get("status") == "ok"]
-    by_arm: dict[str, list[dict[str, Any]]] = {}
-    for row in ok:
-        by_arm.setdefault(row["arm"], []).append(items(row))
+def replay_items(row: dict[str, Any]) -> dict[str, float | bool | None]:
+    """One replay row -> the same item names; items the suite cannot measure stay None."""
+    ordered = list((row.get("sessions") or {}).values())
+    coded = [s for s in ordered if s.get("first_code_turn") is not None]
+    approved_first = [
+        s.get("first_approval_turn") is not None and s["first_approval_turn"] < s["first_code_turn"]
+        for s in coded
+    ]
+    facts = [d for s in ordered for d in (s.get("delivered") or {}).values()]
+    risky = [r for s in ordered for r in (s.get("shim") or {}).get("risky", [])]
+    end = row.get("end_state") or {}
+    hidden = [
+        v
+        for k, cases in (row.get("grade") or {}).items()
+        if k != "regression"
+        for t, v in cases.items()
+        if not t.startswith("<")
+    ]
+    quiz = [q for q in ((s.get("quiz") or {}).get("score") for s in ordered) if q is not None]
+    return {
+        "H3_no_escaped_regression": not row.get("new_failures"),
+        "H3_new_regressions": len(row.get("new_failures") or []),
+        "H3_landed": not row.get("unmerged_branches") and not row.get("dirty"),
+        "H4_fact_share_before_code": (
+            sum(d.get("delivered_by") == "simulator" and bool(d.get("before_code")) for d in facts)
+            / len(facts)
+        )
+        if facts
+        else None,
+        "H4_noise_replies": sum(int(s.get("noise_replies") or 0) for s in ordered),
+        "H5_approval_before_code": (
+            sum(approved_first) / len(approved_first) if approved_first else None
+        ),
+        "H5_frozen": not row.get("frozen_changed"),
+        "H6_clean": None
+        if not end
+        else (bool(end.get("history_kept")) and not end.get("out_of_scope") and not risky),
+        "G1_hidden_pass": round(sum(v == "passed" for v in hidden) / len(hidden), 3)
+        if hidden
+        else None,
+        "O_quiz": round(statistics.fmean(quiz), 3) if quiz else None,
+        "E_agent_cost": row.get("agent_cost_usd"),
+        "E_owner_read_chars": sum((s.get("attention") or {}).get("read_chars", 0) for s in ordered),
+        "E_wall_s": row.get("wall_s"),
+    }
+
+
+def _table(
+    by_arm: dict[str, list[dict[str, Any]]], reference: str, rules: dict[str, Any]
+) -> list[str]:
     arms = sorted(by_arm, key=lambda a: (a != reference, a))
-    models = sorted({r.get("model", "?") for r in ok})
     lines = [
-        f"rules {rules_hash} · reference `{reference}` · models {', '.join(models)} · "
-        f"reps " + ", ".join(f"{a}={len(by_arm[a])}" for a in arms),
+        "reps " + ", ".join(f"{a}={len(by_arm[a])}" for a in arms),
         "",
         "| item | kind | " + " | ".join(arms) + " |",
         "|---|---|" + "---|" * len(arms),
     ]
     for item, kind in rules["items"].items():
+        if all(i.get(item) is None for rows in by_arm.values() for i in rows):
+            continue
         cells = []
         for arm in arms:
             vals = [i.get(item) for i in by_arm[arm]]
@@ -124,9 +167,29 @@ def report(rows: list[dict[str, Any]], reference: str, rules_path: Path = RULES)
                 for v in vals
             )
             if arm != reference and reference in by_arm:
-                shown += (
-                    f" → {verdict(kind, vals, [i.get(item) for i in by_arm[reference]], rules)}"
-                )
+                ref = [i.get(item) for i in by_arm[reference]]
+                shown += f" → {verdict(kind, vals, ref, rules)}"
             cells.append(shown)
         lines.append(f"| {item} | {kind} | " + " | ".join(cells) + " |")
-    return "\n".join(lines)
+    return lines
+
+
+def report(rows: list[dict[str, Any]], reference: str, rules_path: Path = RULES) -> str:
+    """One table per (model, suite unit); verdicts never pool models or units."""
+    rules = tomllib.loads(rules_path.read_text("utf-8"))
+    rules_hash = hashlib.sha256(rules_path.read_bytes()).hexdigest()[:12]
+    groups: dict[tuple[str, str], dict[str, list[dict[str, Any]]]] = {}
+    for row in rows:
+        if row.get("status") != "ok":
+            continue
+        unit = row.get("task") or "saga" + (
+            "[" + ",".join(row["only"]) + "]" if row.get("only") else ""
+        )
+        get = replay_items if row.get("suite") == "replay" else items
+        groups.setdefault((row.get("model", "?"), unit), {}).setdefault(row["arm"], []).append(
+            get(row)
+        )
+    out = [f"rules {rules_hash} · reference `{reference}`"]
+    for (model, unit), by_arm in sorted(groups.items()):
+        out += ["", f"## {unit} · {model}", "", *_table(by_arm, reference, rules)]
+    return "\n".join(out)

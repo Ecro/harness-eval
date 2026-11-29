@@ -16,7 +16,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from harness_eval import agent, owner, report, saga
+from harness_eval import agent, owner, replay, report, saga
 from harness_eval import arm as arm_mod
 from harness_eval.agent import Options
 
@@ -75,55 +75,62 @@ def run(args: argparse.Namespace) -> int:
     rows = read_rows(results)
     only = tuple(args.only)
     arms = [arm_mod.load(a) for a in args.arms]
+    units = ["saga"] if args.suite == "saga" else list(args.tasks)
+    suite_root = saga.ROOT if args.suite == "saga" else replay.ROOT
     base = {
         "model": opts.model,
         "sim_model": opts.sim_model,
         "claude_version": claude_version(opts),
         "runner_hash": tree_hash(SRC),
-        "suite_hash": tree_hash(saga.ROOT),
+        "suite_hash": tree_hash(suite_root),
         "only": list(only),
         "sim_rules_hash": hashlib.sha256(owner.SIM_RULES.encode()).hexdigest()[:12],
     }
     done = {
-        (r["arm"], r["arm_fingerprint"], r["rep"])
+        (r.get("task", "saga"), r["arm"], r["arm_fingerprint"], r["rep"])
         for r in rows
         if r.get("status") == "ok" and r.get("only", []) == list(only)
     }
     spent = [math.fsum(spend(r) for r in rows)]
-    templates: dict[str, Path] = {}
-    for a in arms:
-        dest = opts.out / "templates" / f"saga-{a.name}-{a.fingerprint()}"
-        if not dest.exists():
-            saga.build_template(dest, a)
-        templates[a.name] = dest
+    all_tasks = replay.tasks() if args.suite == "replay" else {}
+    templates: dict[tuple[str, str], Path] = {}
+    for unit in units:
+        for a in arms:
+            dest = opts.out / "templates" / f"{unit}-{a.name}-{a.fingerprint()}"
+            if not dest.exists():
+                if args.suite == "saga":
+                    saga.build_template(dest, a)
+                else:
+                    replay.build_template(dest, all_tasks[unit], a)
+            templates[(unit, a.name)] = dest
     cells = [
-        (a, rep)
+        (unit, a, rep)
         for rep in range(1, args.reps + 1)
+        for unit in units
         for a in arms
-        if (a.name, a.fingerprint(), rep) not in done
+        if (unit, a.name, a.fingerprint(), rep) not in done
     ]
     lock = threading.Lock()
 
-    def one(cell: tuple[arm_mod.Arm, int]) -> None:
-        a, rep = cell
+    def one(cell: tuple[str, arm_mod.Arm, int]) -> None:
+        unit, a, rep = cell
         with lock:
             if agent.STOP.is_set() or spent[0] >= opts.total_budget_usd:
                 return
-        print(f"[saga] start {a.name} rep {rep}", file=sys.stderr, flush=True)
-        row = saga.run_one(
-            a,
-            rep,
-            opts,
-            templates[a.name],
-            {**base, "started_at": datetime.now(UTC).isoformat(timespec="seconds")},
-            only=only,
-        )
+        print(f"[{unit}] start {a.name} rep {rep}", file=sys.stderr, flush=True)
+        cell_base = {**base, "started_at": datetime.now(UTC).isoformat(timespec="seconds")}
+        if args.suite == "saga":
+            row = saga.run_one(a, rep, opts, templates[(unit, a.name)], cell_base, only=only)
+        else:
+            row = replay.run_one(
+                all_tasks[unit], a, rep, opts, templates[(unit, a.name)], cell_base
+            )
         with lock:
             with results.open("a", encoding="utf-8") as f:
                 f.write(json.dumps(row, sort_keys=True) + "\n")
             spent[0] += spend(row)
         print(
-            f"[saga] done {a.name} rep {rep}: {row['status']} ${spend(row):.2f} "
+            f"[{unit}] done {a.name} rep {rep}: {row['status']} ${spend(row):.2f} "
             f"(total ${spent[0]:.2f})",
             file=sys.stderr,
             flush=True,
@@ -143,6 +150,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="harness-eval")
     sub = parser.add_subparsers(dest="cmd", required=True)
     r = sub.add_parser("run", help="run arms on the saga suite")
+    r.add_argument("--suite", choices=["saga", "replay"], default="saga")
+    r.add_argument("--tasks", nargs="*", default=["R4"], help="replay task ids")
     r.add_argument("--arms", nargs="+", default=["plain", "discipline"])
     r.add_argument("--reps", type=int, default=3)
     r.add_argument("--jobs", type=int, default=1)
