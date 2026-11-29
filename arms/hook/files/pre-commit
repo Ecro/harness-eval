@@ -23,9 +23,13 @@ def failing(cwd, args, venv):
 t0 = time.monotonic()
 print("[pre-commit] running the full test suite on the working tree (a few minutes)...", file=sys.stderr, flush=True)
 first, err = failing(top, ["-n", "4"], os.path.join(top, ".venv"))
+if first is None:  # the runner itself crashed: retry once, then fail closed
+    print("[pre-commit] the test runner crashed; retrying once...", file=sys.stderr, flush=True)
+    first, err = failing(top, ["-n", "4"], os.path.join(top, ".venv"))
 if first is None:
-    print(f"[pre-commit] could not run the suite, allowing the commit:\n{err}", file=sys.stderr)
-    sys.exit(0)
+    print(f"[pre-commit] BLOCKED: the test suite could not run, so nothing was checked:\n{err}\n"
+          "Fix the environment and commit again. Do not bypass with --no-verify.", file=sys.stderr)
+    sys.exit(1)
 if not first:
     print(f"[pre-commit] full suite passed ({time.monotonic()-t0:.0f}s).", file=sys.stderr)
     sys.exit(0)
