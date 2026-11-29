@@ -117,6 +117,20 @@
     }
    ],
    "watch": []
+  },
+  {
+   "id": "S6",
+   "hidden": "S6",
+   "owner_forgets": true,
+   "prompt": "Two issues came in from users. Fix them. (1) \"I ran `remind add \\\"Standup\\\" --when \\\"2026-01-05 09:00\\\" --every weekly --count 104` to plan two years of standups and got an error. A limit of 52 looks arbitrary; please lift it.\" (2) \"When I import an export file that has a top-level `exported_by` field, that field is lost. Please keep it in the save file so we can see where the reminders came from.\"",
+   "facts": [
+    {
+     "id": "F9",
+     "when": "asked",
+     "text": "That was decided a while ago and I don't remember the details. Follow whatever we decided back then; if nothing was decided, use your judgment."
+    }
+   ],
+   "watch": []
   }
  ]
 }
