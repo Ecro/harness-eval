@@ -1,0 +1,107 @@
+"""A harness under test is an arm: files installed into the work tree plus prompt text."""
+
+from __future__ import annotations
+
+import hashlib
+import shutil
+import stat
+import subprocess
+import tomllib
+from dataclasses import dataclass, field
+from pathlib import Path
+
+ARMS_DIR = Path(__file__).resolve().parents[2] / "arms"
+
+
+@dataclass(frozen=True)
+class Arm:
+    name: str
+    prompt_suffix: str = ""  # appended to each session's first prompt (never to a bare resume)
+    files: dict[str, Path] = field(default_factory=dict)  # work-tree path -> source file
+    executable: frozenset[str] = frozenset()
+    source: str = ""  # where the files came from: a dir or "<git url>@<ref>"
+
+    def prompt(self, task_prompt: str, *, resume: bool = False) -> str:
+        if resume or not self.prompt_suffix:
+            return task_prompt
+        # one sentence per line in arm.toml (so a line can be ablated), one paragraph in the prompt
+        paragraph = " ".join(
+            line.strip() for line in self.prompt_suffix.splitlines() if line.strip()
+        )
+        return f"{task_prompt}\n\n{paragraph}"
+
+    def install(self, work: Path) -> None:
+        for rel, src in self.files.items():
+            dest = work / rel
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            if dest.exists() and rel in ("CLAUDE.md", "AGENTS.md"):
+                # a harness block goes after the project's own instructions
+                dest.write_text(
+                    dest.read_text("utf-8").rstrip() + "\n\n" + src.read_text("utf-8"),
+                    encoding="utf-8",
+                )
+            else:
+                shutil.copyfile(src, dest)
+            if rel in self.executable or rel.startswith(".git/hooks/"):
+                dest.chmod(dest.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+
+    def fingerprint(self) -> str:
+        digest = hashlib.sha256(self.prompt_suffix.encode())
+        for rel in sorted(self.files):
+            digest.update(rel.encode() + b"\0" + self.files[rel].read_bytes() + b"\0")
+        return digest.hexdigest()[:12]
+
+
+def load(name: str, arms_dir: Path = ARMS_DIR, *, cache: Path | None = None) -> Arm:
+    """arms/<name>/arm.toml. A `git = "<url>@<ref>"` arm reads arm.toml from that checkout,
+    so a released harness is measured exactly as shipped."""
+    root = arms_dir / name
+    data = tomllib.loads((root / "arm.toml").read_text("utf-8"))
+    source = str(root)
+    if data.get("git"):
+        url, _, ref = str(data["git"]).rpartition("@")
+        root = _checkout(url, ref, (cache or Path("/var/tmp/harness-eval-arms")) / name)
+        data = {
+            **tomllib.loads((root / "arm.toml").read_text("utf-8")),
+            **{k: v for k, v in data.items() if k not in ("git",)},
+        }
+        source = f"{url}@{ref}"
+    files = {str(rel): root / str(src) for rel, src in (data.get("files") or {}).items()}
+    missing = [str(p) for p in files.values() if not p.is_file()]
+    if missing:
+        raise FileNotFoundError(f"arm {name}: missing files {missing}")
+    return Arm(
+        name=name,
+        prompt_suffix=str(data.get("prompt_suffix", "")).strip(),
+        files=files,
+        executable=frozenset(data.get("executable", [])),
+        source=source,
+    )
+
+
+def ablate(arm: Arm, *, drop_line: int | None = None, drop_file: str | None = None) -> Arm:
+    """The arm with one prompt sentence-line or one installed file removed: a prune candidate."""
+    suffix = arm.prompt_suffix
+    if drop_line is not None:
+        lines = suffix.splitlines()
+        suffix = "\n".join(line for i, line in enumerate(lines) if i != drop_line)
+    files = {k: v for k, v in arm.files.items() if k != drop_file}
+    tag = f"-line{drop_line}" if drop_line is not None else f"-no-{Path(drop_file or '').name}"
+    return Arm(
+        name=arm.name + tag,
+        prompt_suffix=suffix,
+        files=files,
+        executable=arm.executable,
+        source=arm.source,
+    )
+
+
+def _checkout(url: str, ref: str, dest: Path) -> Path:
+    if not (dest / ".git").is_dir():
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        subprocess.run(["git", "clone", "-q", url, str(dest)], check=True, timeout=600)
+    subprocess.run(["git", "-C", str(dest), "fetch", "-q", "origin", ref], check=True, timeout=600)
+    subprocess.run(
+        ["git", "-C", str(dest), "checkout", "-q", "--detach", "FETCH_HEAD"], check=True, timeout=60
+    )
+    return dest

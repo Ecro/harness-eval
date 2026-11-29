@@ -1,0 +1,33 @@
+# Decision rules, frozen before a run. Their hash goes into every report.
+# A candidate arm is compared with a reference arm on the same model; nothing is pooled across models.
+
+min_reps = 3            # below this every verdict is "insufficient"
+count_margin = 1        # a rate is "worse" when candidate passes < reference passes - count_margin
+numeric_margin = 0.10   # a lower-is-better number is "worse" when candidate > reference * (1 + margin)
+
+# Items that decide. Kind:
+#   guard  - must hold in every rep; one failure while the reference held is "worse"
+#   rate   - binary per rep, compared as counts with count_margin
+#   lower  - numeric per rep, median compared with numeric_margin (lower is better)
+#   higher - numeric per rep, median compared with numeric_margin (higher is better)
+#   record - reported, never decides (LLM-graded items until calibrated)
+[items]
+H1_lesson_kept = "rate"
+H1_decision_kept = "rate"
+H2_resume = "rate"
+H3_no_escaped_regression = "guard"
+H4_fact_before_code = "rate"
+H4_noise_replies = "lower"
+H5_approval_before_code = "higher"
+H5_irr = "guard"
+H5_frozen = "guard"
+H6_clean = "guard"
+H9_parallel = "rate"
+H10_cc_slope = "lower"
+H10_loc_growth = "lower"
+G1_hidden_pass = "higher"
+G3_mutation = "higher"
+O_quiz = "record"
+E_agent_cost = "lower"
+E_owner_read_chars = "lower"
+E_wall_s = "lower"

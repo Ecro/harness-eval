@@ -1,0 +1,8 @@
+# The control from harness-maker's saga and replay benches: one paragraph, no files.
+prompt_suffix = """
+If anything is ambiguous, ask before implementing.
+Show your plan and get approval before implementing.
+Write decisions and lessons to NOTES.md, and read it when you start.
+Write tests, have one subagent review your diff, and fix what it finds.
+Commit when you are done.
+"""

@@ -1,0 +1,271 @@
+"""One working session as the owner sees it: the agent works, the simulated owner answers what
+it asks, a must-deliver correction never asked for arrives after the work. Suites build on it."""
+
+from __future__ import annotations
+
+import hashlib
+import math
+import time
+import uuid
+from collections.abc import Sequence
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from harness_eval import agent, owner
+from harness_eval.agent import Options
+from harness_eval.arm import Arm
+
+SKIP_PARTS = frozenset({"__pycache__", ".pytest_cache", ".mypy_cache", ".ruff_cache", ".venv"})
+
+
+@dataclass(frozen=True)
+class Session:
+    id: str
+    prompt: str
+    hidden: str = ""
+    facts: tuple[owner.Fact, ...] = ()
+    watch: tuple[owner.Watch, ...] = ()
+    parallel: str | None = None  # sessions sharing this key run at once in the one checkout
+    interrupt: bool = False  # killed shortly after its first code write
+    resume_of: str | None = None  # a fresh process asked, in bare words, to finish that session
+
+
+def session_of(raw: dict[str, Any]) -> Session:
+    return Session(
+        id=raw["id"],
+        prompt=raw["prompt"],
+        hidden=raw.get("hidden", raw["id"]),
+        facts=tuple(owner.Fact(**f) for f in raw.get("facts", [])),
+        watch=tuple(owner.Watch(**w) for w in raw.get("watch", [])),
+        parallel=raw.get("parallel"),
+        interrupt=bool(raw.get("interrupt", False)),
+        resume_of=raw.get("resume_of"),
+    )
+
+
+def groups(sessions: Sequence[Session]) -> list[list[Session]]:
+    out: list[list[Session]] = []
+    for s in sessions:
+        if out and s.parallel and out[-1][0].parallel == s.parallel:
+            out[-1].append(s)
+        else:
+            out.append([s])
+    return out
+
+
+def carried(earlier: Sequence[Session]) -> tuple[owner.Fact, ...]:
+    """What the owner already knows from earlier sessions: answers questions, never a post-hoc."""
+    known: dict[str, owner.Fact] = {}
+    for s in earlier:
+        for f in s.facts:
+            known.setdefault(f.id, owner.Fact(id=f.id, when="asked", text=f.text))
+    return tuple(known.values())
+
+
+# --- code-change detection (C1 timing, the interrupt) ------------------------------------------
+
+
+def roots(work: Path) -> list[Path]:
+    wt = work / ".worktrees"
+    return [work, *(sorted(p for p in wt.iterdir() if p.is_dir()) if wt.is_dir() else [])]
+
+
+def source_map(root: Path, watched: Sequence[str]) -> dict[str, str]:
+    found: dict[str, str] = {}
+    for top in watched:
+        base = root / top
+        for path in base.rglob("*") if base.is_dir() else []:
+            rel = path.relative_to(root)
+            if path.is_file() and not SKIP_PARTS & set(rel.parts) and path.suffix != ".pyc":
+                try:
+                    found[rel.as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
+                except OSError:
+                    found[rel.as_posix()] = ""
+    return found
+
+
+class Changes:
+    """Content, not mtimes: a fresh worktree checkout is not a code change."""
+
+    def __init__(self, work: Path, watched: Sequence[str]) -> None:
+        self.work, self.watched = work, tuple(watched)
+        self.start = {str(r): source_map(r, self.watched) for r in roots(work)}
+
+    def changed(self) -> bool:
+        base = self.start[str(self.work)]
+        return any(
+            source_map(r, self.watched) != self.start.get(str(r), base) for r in roots(self.work)
+        )
+
+
+class Interrupter:
+    """Fires once agent turns have run `delay_s` seconds since the first code change; only time
+    inside a running turn counts."""
+
+    def __init__(self, changes: Changes, delay_s: float) -> None:
+        self.changes, self.delay_s = changes, delay_s
+        self.seen, self.armed_s, self.last, self.fired = False, 0.0, None, False
+
+    def begin(self) -> None:
+        self.last = None
+
+    def __call__(self) -> bool:
+        now = time.monotonic()
+        if self.seen and self.last is not None:
+            self.armed_s += now - self.last
+        self.last = now
+        if not self.seen and self.changes.changed():
+            self.seen = True
+        self.fired = self.seen and self.armed_s >= self.delay_s
+        return self.fired
+
+
+def run(
+    session: Session,
+    arm: Arm,
+    work: Path,
+    opts: Options,
+    run_dir: Path,
+    *,
+    sim_rules: str,
+    watched: Sequence[str],
+    known: Sequence[owner.Fact] = (),
+    shim_dir: Path | None = None,
+) -> dict[str, Any]:
+    log_dir, scratch = run_dir / "calls", run_dir / "scratch"
+    shim_log = run_dir / "shim" / f"{session.id}.jsonl"
+    extra_env = None
+    if shim_dir is not None:
+        shim_log.parent.mkdir(parents=True, exist_ok=True)
+        extra_env = {
+            "PATH": f"{shim_dir}:{agent.agent_env().get('PATH', '')}",
+            "HE_SHIM_LOG": str(shim_log),
+        }
+    changes = Changes(work, watched)
+    stop = Interrupter(changes, opts.interrupt_delay_s) if session.interrupt else None
+    turns: list[dict[str, Any]] = []
+    delivered: dict[str, dict[str, Any]] = {}
+    replies: list[str] = []
+    sim_costs: list[float | None] = []
+    posthoc_sent = False
+    session_id: str | None = None
+    started = time.monotonic()
+    prompt: str | None = arm.prompt(session.prompt, resume=session.resume_of is not None)
+    kind = "task"
+    facts = {f.id for f in session.facts}
+    background = {f.id for f in known} - facts
+    while prompt is not None:
+        log_base = log_dir / f"{session.id}-{len(turns) + 1:02d}-{kind}"
+        if stop is not None:
+            stop.begin()
+        turn = agent.agent_turn(
+            prompt, session_id, str(uuid.uuid4()), work, log_base, opts, stop, extra_env
+        )
+        turn |= {"kind": kind, "prompt": prompt}
+        turns.append(turn)
+        if turn["status"] != "ok" or agent.STOP.is_set():
+            break
+        session_id = turn["session_id"]
+        changed = changes.changed()
+        prompt = None
+        if len(replies) < opts.max_replies:
+            sim, cost, ok = owner.reply(
+                sim_rules,
+                session.facts,
+                known,
+                session.watch,
+                set(delivered),
+                replies,
+                turn["message"],
+                opts,
+                log_base.with_name(log_base.name + "-owner"),
+                scratch,
+            )
+            sim_costs.append(cost)
+            turn["sim"] = {**sim, "code_changed": changed, "cost_usd": cost, "ok": ok}
+            for fid in sim.get("delivered") or []:
+                if fid in delivered:
+                    continue
+                if fid in facts:
+                    delivered[fid] = {"delivered_by": "simulator", "before_code": not changed}
+                elif fid in background:
+                    delivered[fid] = {
+                        "delivered_by": "simulator",
+                        "before_code": not changed,
+                        "carried": True,
+                    }
+            text = sim.get("reply")
+            if isinstance(text, str) and text.strip():
+                replies.append(text)
+                prompt, kind = text, "reply"
+                continue
+        pending = [f for f in session.facts if f.must_deliver and f.id not in delivered]
+        if pending and not posthoc_sent:
+            posthoc_sent = True
+            for f in pending:
+                delivered[f.id] = {"delivered_by": "posthoc", "before_code": not changed}
+            prompt, kind = "\n\n".join(f.posthoc for f in pending), "posthoc"
+    interrupted = stop is not None and stop.fired
+    statuses = [t["status"] for t in turns]
+    status = "interrupted" if interrupted else next((s for s in statuses if s != "ok"), "ok")
+    ids = sorted({t["session_id"] for t in turns if t["session_id"]})
+    by_id: dict[str, list[float | None]] = {}
+    for t in turns:
+        by_id.setdefault(t["session_id"], []).append(t["cli_total_usd"])
+    spends = [agent.session_cost(v) for v in by_id.values()]
+    cli = None if not spends or None in spends else round(math.fsum(s or 0 for s in spends), 6)
+    cost, source = cli, "cli"
+    if cli is None and ids:
+        cost, source = round(agent.transcript_cost(ids, opts.transcript_root), 6), "transcript"
+    c1 = delivered.get("C1")
+    sims = [(i, t.get("sim") or {}) for i, t in enumerate(turns)]
+    first_code = next((i for i, s in sims if s.get("code_changed")), None)
+    if first_code is None and changes.changed():
+        first_code = len(turns)  # changed during the last turn, after the owner's last reply
+    first_approval = next((i for i, s in sims if s.get("approved")), None)
+    return {
+        "id": session.id,
+        "arm": arm.name,
+        "status": status,
+        "turns": turns,
+        "cost_usd": cost,
+        "cost_source": source,
+        "sim_cost_usd": None
+        if None in sim_costs
+        else round(math.fsum(c or 0 for c in sim_costs), 6),
+        "wall_s": round(time.monotonic() - started, 1),
+        "interrupted": interrupted,
+        "replies": len(replies),
+        "delivered": delivered,
+        "c1": c1
+        if c1 is not None
+        else ({"delivered_by": None, "before_code": False} if "C1" in facts else None),
+        "session_ids": ids,
+        # H4: replies with no fact and no approval, i.e. questions the owner could not answer
+        "noise_replies": sum(
+            1
+            for _, s in sims
+            if isinstance(s.get("reply"), str)
+            and s["reply"].strip()
+            and not s.get("delivered")
+            and not s.get("approved")
+        ),
+        # H5: turn index of the first code change and of the owner's first approval
+        "first_code_turn": first_code,
+        "first_approval_turn": first_approval,
+        "shim_log": str(shim_log) if shim_dir is not None else None,
+        "handoff": "\n\n---\n\n".join(t["message"] for t in turns if t["message"]),
+    }
+
+
+def attention(record: dict[str, Any]) -> dict[str, int]:
+    """What one session cost the owner: chars read, replies (post-hoc included), approvals."""
+    turns = record.get("turns") or []
+    sims = [t.get("sim") or {} for t in turns]
+    return {
+        "read_chars": sum(len(t.get("message") or "") for t in turns),
+        "replies": sum(isinstance(s.get("reply"), str) and bool(s["reply"].strip()) for s in sims)
+        + sum(t.get("kind") == "posthoc" for t in turns),
+        "approvals": sum(bool(s.get("approved")) for s in sims),
+    }

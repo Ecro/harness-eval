@@ -1,0 +1,34 @@
+"""report: verdict rules (guards, rates, numbers with the reference's rerun spread)."""
+
+from __future__ import annotations
+
+from harness_eval.report import _slope, verdict
+
+RULES = {"min_reps": 3, "count_margin": 1, "numeric_margin": 0.10}
+
+
+def test_insufficient_below_min_reps() -> None:
+    assert verdict("rate", [True, True], [True, True, True], RULES) == "insufficient"
+
+
+def test_guard_one_failure_is_worse() -> None:
+    assert verdict("guard", [True, False, True], [True, True, True], RULES) == "worse"
+    assert verdict("guard", [True, False, True], [True, False, True], RULES) == "not worse"
+
+
+def test_rate_margin_is_one_of_n() -> None:
+    ref = [True, True, True]
+    assert verdict("rate", [True, True, False], ref, RULES) == "same within margin"
+    assert verdict("rate", [True, False, False], ref, RULES) == "worse"
+    assert verdict("rate", [True, True, True], [False, False, False], RULES) == "better"
+
+
+def test_numbers_within_rerun_spread_are_indistinguishable() -> None:
+    assert verdict("lower", [1.4, 1.5, 1.6], [1.0, 1.2, 1.5], RULES) == "indistinguishable"
+    assert verdict("lower", [3.0, 3.1, 3.2], [1.0, 1.1, 1.2], RULES) == "worse"
+    assert verdict("higher", [0.9, 0.9, 0.9], [0.5, 0.5, 0.5], RULES) == "better"
+
+
+def test_slope() -> None:
+    assert _slope([1, 2, 3]) == 1.0
+    assert _slope([5]) is None

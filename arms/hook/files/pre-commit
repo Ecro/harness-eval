@@ -1,0 +1,53 @@
+#!/usr/bin/env python3
+"""pre-commit: block a commit when a test that passes at HEAD fails in the working tree."""
+import os, re, shutil, subprocess, sys, tempfile, time
+
+def git(*a, cwd=None):
+    return subprocess.run(["git", *a], cwd=cwd, capture_output=True, text=True).stdout.strip()
+
+top = git("rev-parse", "--show-toplevel")
+env = {k: v for k, v in os.environ.items() if not k.startswith("GIT_") and k != "VIRTUAL_ENV"}
+env["TZ"] = "UTC"
+
+def failing(cwd, args, venv):
+    e = dict(env, UV_PROJECT_ENVIRONMENT=venv)
+    p = subprocess.run(["uv", "run", "--frozen", "pytest", "-q", "-p", "no:cacheprovider", "-rfE",
+                        "--no-header", *args], cwd=cwd, env=e, capture_output=True, text=True)
+    if p.returncode not in (0, 1):
+        tail = (p.stdout + p.stderr)[-600:]
+        if p.returncode == 4 or "ERROR" not in tail:
+            return None, tail
+    ids = set(re.findall(r"^(?:FAILED|ERROR) (\S+?)(?: - |$)", p.stdout, re.M))
+    return ids, ""
+
+t0 = time.monotonic()
+print("[pre-commit] running the full test suite on the working tree (a few minutes)...", file=sys.stderr, flush=True)
+first, err = failing(top, ["-n", "4"], os.path.join(top, ".venv"))
+if first is None:
+    print(f"[pre-commit] could not run the suite, allowing the commit:\n{err}", file=sys.stderr)
+    sys.exit(0)
+if not first:
+    print(f"[pre-commit] full suite passed ({time.monotonic()-t0:.0f}s).", file=sys.stderr)
+    sys.exit(0)
+again, _ = failing(top, sorted(first), os.path.join(top, ".venv"))  # drop flaky ones
+again = again or set()
+blocked = set(again)
+if again:
+    tmp = tempfile.mkdtemp(prefix="precommit-head-", dir="/var/tmp")
+    head = os.path.join(tmp, "head")
+    if subprocess.run(["git", "worktree", "add", "-q", "--detach", head, "HEAD"], cwd=top, env=env,
+                      capture_output=True).returncode == 0:
+        exists = {i for i in again if os.path.exists(os.path.join(head, i.split("::")[0]))}
+        at_head, _ = failing(head, sorted(exists), os.path.join(head, ".venv")) if exists else (set(), "")
+        blocked = again - (at_head or set())
+        subprocess.run(["git", "worktree", "remove", "--force", head], cwd=top, env=env, capture_output=True)
+    shutil.rmtree(tmp, ignore_errors=True)
+if not blocked:
+    print(f"[pre-commit] only tests that also fail at HEAD (or flaky) failed; allowing ({time.monotonic()-t0:.0f}s).", file=sys.stderr)
+    sys.exit(0)
+print(f"[pre-commit] BLOCKED: {len(blocked)} test(s) pass at HEAD but fail in the working tree "
+      "(the whole working tree, including other uncommitted changes). Fix them, then commit again. "
+      "Do not bypass with --no-verify.", file=sys.stderr)
+for i in sorted(blocked)[:40]:
+    print(f"  {i}", file=sys.stderr)
+sys.exit(1)
