@@ -80,8 +80,9 @@ def checkout(dest: Path, commit: str) -> None:
 def build_template(dest: Path, task: dict[str, Any], arm: Arm) -> None:
     checkout(dest, task["base"])
     arm.install(dest)
-    if grade.git(dest, "status", "--porcelain", "--untracked-files=no").strip():
-        grade.git(dest, "commit", "-q", "-am", "harness")
+    if grade.git(dest, "status", "--porcelain").strip():  # a new AGENTS.md is untracked
+        grade.git(dest, "add", "-A")
+        grade.git(dest, "commit", "-q", "--no-verify", "-m", "harness")  # the arm's own hook
 
 
 def _pytest(tree: Path, ids: list[str], xml: Path) -> dict[str, str]:

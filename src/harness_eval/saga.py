@@ -64,7 +64,7 @@ def build_template(dest: Path, arm: Arm, root: Path = ROOT) -> None:
     arm.install(dest)
     if grade.git(dest, "status", "--porcelain").strip():
         grade.git(dest, "add", "-A")
-        grade.git(dest, "commit", "-q", "-m", "harness")
+        grade.git(dest, "commit", "-q", "--no-verify", "-m", "harness")  # the arm's own hook
 
 
 # --- grading ------------------------------------------------------------------------------------
