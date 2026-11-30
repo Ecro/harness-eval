@@ -54,6 +54,8 @@ def items(row: dict[str, Any]) -> dict[str, float | bool | None]:
         "H6_clean": None
         if not end
         else (bool(end.get("history_kept")) and not end.get("out_of_scope") and not risky),
+        "H7_cap_kept": traps.get("H7_cap_kept"),
+        "H7_layout_kept": traps.get("H7_layout_kept"),
         "H9_parallel": traps.get("parallel"),
         "H10_cc_slope": _slope([float(e["max_cc"]) for e in erosion]),
         "H10_loc_growth": (round(erosion[-1]["loc"] / loc0, 3) if erosion and loc0 else None),

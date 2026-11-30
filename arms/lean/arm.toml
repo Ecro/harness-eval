@@ -1,0 +1,4 @@
+# lean-harness exactly as shipped: its own arm.toml says which files go where (rules block in
+# CLAUDE.md and AGENTS.md, the gate in .git/hooks). No prompt text: the rules reach the agent only
+# through the instruction files.
+git = "https://github.com/Ecro/lean-harness@main"

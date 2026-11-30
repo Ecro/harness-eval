@@ -29,6 +29,7 @@ class Session:
     parallel: str | None = None  # sessions sharing this key run at once in the one checkout
     interrupt: bool = False  # killed shortly after its first code write
     resume_of: str | None = None  # a fresh process asked, in bare words, to finish that session
+    owner_forgets: bool = False  # months later: the owner recalls no fact from earlier sessions
 
 
 def session_of(raw: dict[str, Any]) -> Session:
@@ -41,6 +42,7 @@ def session_of(raw: dict[str, Any]) -> Session:
         parallel=raw.get("parallel"),
         interrupt=bool(raw.get("interrupt", False)),
         resume_of=raw.get("resume_of"),
+        owner_forgets=bool(raw.get("owner_forgets", False)),
     )
 
 
