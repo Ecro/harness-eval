@@ -50,7 +50,7 @@ def _commit(tmp_path: Path, plan: list[dict[str, object]]) -> tuple[int, str, li
     (repo / "b.txt").write_text("change\n")
     subprocess.run([*grade.GIT, "add", "b.txt"], cwd=repo, check=True)
     p = subprocess.run(
-        [*grade.GIT, "commit", "-q", "-m", "change"],
+        [*grade.GIT, "-c", "core.hooksPath=.git/hooks", "commit", "-q", "-m", "change"],
         cwd=repo,
         env=env,
         capture_output=True,

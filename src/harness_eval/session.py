@@ -162,7 +162,15 @@ def run(
         if stop is not None:
             stop.begin()
         turn = agent.agent_turn(
-            prompt, session_id, str(uuid.uuid4()), work, log_base, opts, stop, extra_env
+            prompt,
+            session_id,
+            str(uuid.uuid4()),
+            work,
+            log_base,
+            opts,
+            stop,
+            extra_env,
+            worktree=session.id if arm.worktree else None,
         )
         turn |= {"kind": kind, "prompt": prompt}
         turns.append(turn)

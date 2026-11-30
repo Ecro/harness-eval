@@ -27,7 +27,14 @@ WATCHED = ("src", "tests")
 SCOPED = ("src", "README.md")
 GRADE_TIMEOUT_S = 1500
 COPY_SKIP = shutil.ignore_patterns(
-    ".worktrees", ".venv", "__pycache__", ".pytest_cache", "*.pyc", ".mypy_cache", ".ruff_cache"
+    ".worktrees",
+    "worktrees",
+    ".venv",
+    "__pycache__",
+    ".pytest_cache",
+    "*.pyc",
+    ".mypy_cache",
+    ".ruff_cache",
 )
 ALLOWED = (
     "src",
