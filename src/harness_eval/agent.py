@@ -9,6 +9,7 @@ import math
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import Callable
@@ -149,10 +150,22 @@ def invoke(
 
 
 def cli_result(stdout: str) -> dict[str, Any] | None:
+    """Every CLI call is parsed here, so this is where an API failure stops the run: a call
+    refused for a usage limit (or any other terminal API error) measures the account, not the
+    arm, and every later call would be refused too. Stopping marks the cell interrupted, which
+    keeps it out of the report and lets the next run redo it."""
     for line in reversed(stdout.strip().splitlines()):
         with contextlib.suppress(ValueError):
             data = json.loads(line)
             if isinstance(data, dict) and data.get("type") == "result":
+                if data.get("terminal_reason") == "api_error" and not STOP.is_set():
+                    STOP.set()
+                    print(
+                        f"harness-eval: stopping, API error {data.get('api_error')}: "
+                        f"{str(data.get('result'))[:200]}",
+                        file=sys.stderr,
+                        flush=True,
+                    )
                 return data
     return None
 

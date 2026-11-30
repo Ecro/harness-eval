@@ -45,6 +45,7 @@ ALLOWED = (
     "CLAUDE.md",
     "AGENTS.md",
     "NOTES.md",
+    "specs",  # a living spec is the documented place for decisions, like NOTES.md
     ".gitignore",
 )
 # pytest's own failure marks for the E1 test, so a note that merely mentions it does not count
