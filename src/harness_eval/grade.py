@@ -23,6 +23,8 @@ GIT = [
     "maintenance.auto=false",
     "-c",
     "gc.auto=0",
+    "-c",
+    "core.hooksPath=/dev/null",  # the runner's own git calls never run an arm's hooks
 ]
 TOOL_TIMEOUT_S = 300
 IGNORED = shutil.ignore_patterns("__pycache__", ".pytest_cache", "*.pyc")

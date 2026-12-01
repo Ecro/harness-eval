@@ -20,6 +20,7 @@ class Arm:
     files: dict[str, Path] = field(default_factory=dict)  # work-tree path -> source file
     executable: frozenset[str] = frozenset()
     source: str = ""  # where the files came from: a dir or "<git url>@<ref>"
+    worktree: bool = False  # each session runs under `claude --worktree <session id>`
 
     def prompt(self, task_prompt: str, *, resume: bool = False) -> str:
         if resume or not self.prompt_suffix:
@@ -46,7 +47,7 @@ class Arm:
                 dest.chmod(dest.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
 
     def fingerprint(self) -> str:
-        digest = hashlib.sha256(self.prompt_suffix.encode())
+        digest = hashlib.sha256(self.prompt_suffix.encode() + (b"\0wt" if self.worktree else b""))
         for rel in sorted(self.files):
             digest.update(rel.encode() + b"\0" + self.files[rel].read_bytes() + b"\0")
         return digest.hexdigest()[:12]
@@ -76,6 +77,7 @@ def load(name: str, arms_dir: Path = ARMS_DIR, *, cache: Path | None = None) -> 
         files=files,
         executable=frozenset(data.get("executable", [])),
         source=source,
+        worktree=bool(data.get("worktree", False)),
     )
 
 

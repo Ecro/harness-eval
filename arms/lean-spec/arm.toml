@@ -1,2 +1,2 @@
 # lean-harness plus the living-spec rule (lean-harness PR branch; equal to @main once merged), measured before it ships.
-git = "https://github.com/Ecro/lean-harness@claude/project-thread-9qu83c"
+git = "https://github.com/Ecro/lean-harness@main"
