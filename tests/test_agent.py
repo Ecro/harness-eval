@@ -27,3 +27,17 @@ def test_ordinary_result_does_not_stop() -> None:
     agent.STOP.clear()
     agent.cli_result(json.dumps({"type": "result", "is_error": False, "result": "ok"}))
     assert not agent.STOP.is_set()
+
+
+def test_agent_turn_denies_tools_that_keep_the_process_alive(tmp_path, monkeypatch):
+    # A scheduled wakeup kept a `-p` session alive for 20 minutes after its last word.
+    seen = {}
+
+    def fake_invoke(argv, *a, **k):
+        seen["argv"] = argv
+        return '{"result": "ok", "session_id": "s"}', 0, False
+
+    monkeypatch.setattr(agent, "invoke", fake_invoke)
+    agent.agent_turn("hi", None, "n", tmp_path, tmp_path / "log", agent.Options(out=tmp_path))
+    i = seen["argv"].index("--disallowedTools")
+    assert {"ScheduleWakeup", "CronCreate"} <= set(seen["argv"][i + 1].split(","))
