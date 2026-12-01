@@ -183,6 +183,11 @@ def status(code: int | None, result: dict[str, Any] | None) -> str:
     return "ok"
 
 
+# A `-p` process stays alive until a scheduled wakeup fires: an agent that scheduled a 20-minute
+# fallback held one saga session for 20 minutes after its last word (Claude Code 2.1.333).
+WAIT_TOOLS = "ScheduleWakeup,CronCreate"
+
+
 def agent_turn(
     prompt: str,
     session_id: str | None,
@@ -212,6 +217,8 @@ def agent_turn(
         "--setting-sources",
         SETTING_SOURCES,
         "--strict-mcp-config",
+        "--disallowedTools",
+        WAIT_TOOLS,
     ]
     argv += ["--resume", session_id] if session_id else ["--session-id", new_id]
     if worktree:
