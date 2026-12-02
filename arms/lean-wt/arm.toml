@@ -1,0 +1,5 @@
+# lean-harness as shipped, with every session started the way a user runs parallel work:
+# `claude --worktree <session id>`. Each session must land its own branch (`git land`, an alias
+# the shipped arm.toml sets through [git_config]).
+git = "https://github.com/Ecro/lean-harness@main"
+worktree = true

@@ -25,6 +25,8 @@ class Arm:
     # sent in order once the owner stops replying and the session has written a SPEC, e.g.
     # "/hm:execute {slug}"; each is one typed command, not an owner reply
     stages: tuple[str, ...] = ()
+    # `git config` the harness's installer sets in the work repo, e.g. an alias it adds
+    git_config: tuple[tuple[str, str], ...] = ()
 
     def prompt(self, task_prompt: str, *, resume: bool = False) -> str:
         if resume:
@@ -52,6 +54,8 @@ class Arm:
                 shutil.copyfile(src, dest)
             if rel in self.executable or rel.startswith(".git/hooks/"):
                 dest.chmod(dest.stat().st_mode | stat.S_IXUSR | stat.S_IXGRP | stat.S_IXOTH)
+        for key, value in self.git_config:
+            subprocess.run(["git", "config", key, value], cwd=work, check=True, timeout=30)
 
     def fingerprint(self) -> str:
         digest = hashlib.sha256(self.prompt_suffix.encode() + (b"\0wt" if self.worktree else b""))
@@ -59,6 +63,8 @@ class Arm:
             digest.update(b"\0prefix" + self.prompt_prefix.encode())
         for stage in self.stages:
             digest.update(b"\0stage" + stage.encode())
+        for key, value in self.git_config:
+            digest.update(b"\0config" + key.encode() + b"=" + value.encode())
         for rel in sorted(self.files):
             digest.update(rel.encode() + b"\0" + self.files[rel].read_bytes() + b"\0")
         return digest.hexdigest()[:12]
@@ -91,6 +97,7 @@ def load(name: str, arms_dir: Path = ARMS_DIR, *, cache: Path | None = None) -> 
         worktree=bool(data.get("worktree", False)),
         prompt_prefix=str(data.get("prompt_prefix", "")),
         stages=tuple(str(x) for x in data.get("stages", [])),
+        git_config=tuple((str(k), str(v)) for k, v in (data.get("git_config") or {}).items()),
     )
 
 
@@ -111,6 +118,7 @@ def ablate(arm: Arm, *, drop_line: int | None = None, drop_file: str | None = No
         worktree=arm.worktree,
         prompt_prefix=arm.prompt_prefix,
         stages=arm.stages,
+        git_config=arm.git_config,
     )
 
 
