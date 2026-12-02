@@ -52,3 +52,17 @@ def test_new_slug_prefers_the_spec_this_session_named(tmp_path) -> None:
     os.utime(specs / "SPEC-mine.md", (1, 1))
     assert new_slug(tmp_path, {}) == "theirs"
     assert new_slug(tmp_path, {}, "I wrote specs/SPEC-mine.md") == "mine"
+
+
+def test_git_config_is_set_in_the_work_repo_and_fingerprinted(tmp_path) -> None:
+    import subprocess
+
+    subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
+    arm = Arm(name="lean", git_config=(("alias.land", "!echo land"),))
+    arm.install(tmp_path)
+    got = subprocess.run(
+        ["git", "config", "alias.land"], cwd=tmp_path, capture_output=True, text=True, check=True
+    )
+    assert got.stdout.strip() == "!echo land"
+    assert arm.fingerprint() != Arm(name="lean").fingerprint()
+    assert ablate(arm, drop_line=0).git_config == arm.git_config
