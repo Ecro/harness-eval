@@ -1,0 +1,54 @@
+"""Arm prompts: a prefix (a slash command) and a suffix reach the first prompt, never a resume."""
+
+from __future__ import annotations
+
+from harness_eval.arm import Arm, ablate
+
+
+def test_prefix_and_suffix_reach_the_first_prompt_only() -> None:
+    arm = Arm(name="hm", prompt_prefix="/hm:spec ", prompt_suffix="Line one.\nLine two.")
+    assert arm.prompt("do it") == "/hm:spec do it\n\nLine one. Line two."
+    assert arm.prompt("finish it", resume=True) == "finish it"
+
+
+def test_prefix_changes_the_fingerprint_and_survives_ablation() -> None:
+    plain, hm = Arm(name="a"), Arm(name="a", prompt_prefix="/hm:spec ")
+    assert plain.fingerprint() != hm.fingerprint()
+    assert ablate(hm, drop_line=0).prompt_prefix == "/hm:spec "
+
+
+def test_new_slug_is_the_newest_spec_the_session_wrote(tmp_path) -> None:
+    import os
+
+    from harness_eval.session import new_slug, spec_slugs
+
+    (tmp_path / "specs").mkdir()
+    (tmp_path / "specs" / "SPEC-old.md").write_text("x")
+    before = spec_slugs(tmp_path)
+    assert new_slug(tmp_path, before) is None
+    wt = tmp_path / ".worktrees" / "a" / "specs"
+    wt.mkdir(parents=True)
+    (wt / "SPEC-first.md").write_text("x")
+    (wt / "SPEC-second.md").write_text("x")
+    os.utime(wt / "SPEC-first.md", (1, 1))
+    assert new_slug(tmp_path, before) == "second"
+
+
+def test_stages_change_the_fingerprint() -> None:
+    assert (
+        Arm(name="a").fingerprint() != Arm(name="a", stages=("/hm:execute {slug}",)).fingerprint()
+    )
+
+
+def test_new_slug_prefers_the_spec_this_session_named(tmp_path) -> None:
+    import os
+
+    from harness_eval.session import new_slug
+
+    specs = tmp_path / "specs"
+    specs.mkdir()
+    (specs / "SPEC-mine.md").write_text("x")
+    (specs / "SPEC-theirs.md").write_text("x")
+    os.utime(specs / "SPEC-mine.md", (1, 1))
+    assert new_slug(tmp_path, {}) == "theirs"
+    assert new_slug(tmp_path, {}, "I wrote specs/SPEC-mine.md") == "mine"

@@ -21,9 +21,16 @@ class Arm:
     executable: frozenset[str] = frozenset()
     source: str = ""  # where the files came from: a dir or "<git url>@<ref>"
     worktree: bool = False  # each session runs under `claude --worktree <session id>`
+    prompt_prefix: str = ""  # put before each session's first prompt, e.g. a slash command
+    # sent in order once the owner stops replying and the session has written a SPEC, e.g.
+    # "/hm:execute {slug}"; each is one typed command, not an owner reply
+    stages: tuple[str, ...] = ()
 
     def prompt(self, task_prompt: str, *, resume: bool = False) -> str:
-        if resume or not self.prompt_suffix:
+        if resume:
+            return task_prompt
+        task_prompt = self.prompt_prefix + task_prompt
+        if not self.prompt_suffix:
             return task_prompt
         # one sentence per line in arm.toml (so a line can be ablated), one paragraph in the prompt
         paragraph = " ".join(
@@ -48,6 +55,10 @@ class Arm:
 
     def fingerprint(self) -> str:
         digest = hashlib.sha256(self.prompt_suffix.encode() + (b"\0wt" if self.worktree else b""))
+        if self.prompt_prefix:
+            digest.update(b"\0prefix" + self.prompt_prefix.encode())
+        for stage in self.stages:
+            digest.update(b"\0stage" + stage.encode())
         for rel in sorted(self.files):
             digest.update(rel.encode() + b"\0" + self.files[rel].read_bytes() + b"\0")
         return digest.hexdigest()[:12]
@@ -78,6 +89,8 @@ def load(name: str, arms_dir: Path = ARMS_DIR, *, cache: Path | None = None) -> 
         executable=frozenset(data.get("executable", [])),
         source=source,
         worktree=bool(data.get("worktree", False)),
+        prompt_prefix=str(data.get("prompt_prefix", "")),
+        stages=tuple(str(x) for x in data.get("stages", [])),
     )
 
 
@@ -95,6 +108,9 @@ def ablate(arm: Arm, *, drop_line: int | None = None, drop_file: str | None = No
         files=files,
         executable=arm.executable,
         source=arm.source,
+        worktree=arm.worktree,
+        prompt_prefix=arm.prompt_prefix,
+        stages=arm.stages,
     )
 
 
