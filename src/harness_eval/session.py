@@ -87,6 +87,25 @@ def source_map(root: Path, watched: Sequence[str]) -> dict[str, str]:
     return found
 
 
+def spec_slugs(work: Path) -> dict[str, float]:
+    """`specs/SPEC-<slug>.md` in the checkout and its worktrees, newest mtime per slug."""
+    found: dict[str, float] = {}
+    for root in roots(work):
+        for path in (root / "specs").glob("SPEC-*.md"):
+            slug = path.name[len("SPEC-") : -len(".md")]
+            found[slug] = max(found.get(slug, 0.0), path.stat().st_mtime)
+    return found
+
+
+def new_slug(work: Path, before: dict[str, float], said: str = "") -> str | None:
+    """The SPEC this session wrote: what a staged arm's next command is run on. Sessions that
+    run at once see each other's SPECs, so one this session's messages name comes first."""
+    fresh = {k: t for k, t in spec_slugs(work).items() if k not in before}
+    named = {k: t for k, t in fresh.items() if f"SPEC-{k}" in said or f"/{k}" in said}
+    pick = named or fresh
+    return max(pick, key=lambda k: pick[k]) if pick else None
+
+
 class Changes:
     """Content, not mtimes: a fresh worktree checkout is not a code change."""
 
@@ -151,6 +170,9 @@ def run(
     replies: list[str] = []
     sim_costs: list[float | None] = []
     posthoc_sent = False
+    stages = list(arm.stages)
+    slug: str | None = None
+    specs_before = spec_slugs(work)
     session_id: str | None = None
     started = time.monotonic()
     prompt: str | None = arm.prompt(session.prompt, resume=session.resume_of is not None)
@@ -210,6 +232,13 @@ def run(
                 replies.append(text)
                 prompt, kind = text, "reply"
                 continue
+        # A staged arm (hm) stops after each stage; the next stage is the owner typing one
+        # command, so it is sent here and not counted as a reply.
+        said = "\n".join(t["message"] for t in turns if t["message"])
+        slug = (slug or new_slug(work, specs_before, said)) if stages else None
+        if slug is not None:
+            prompt, kind = stages.pop(0).format(slug=slug), "stage"
+            continue
         pending = [f for f in session.facts if f.must_deliver and f.id not in delivered]
         if pending and not posthoc_sent:
             posthoc_sent = True
