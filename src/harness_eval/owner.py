@@ -175,7 +175,7 @@ def quiz(
     answers, cost_a = schema_call(text, ANSWER_SCHEMA, opts, log_base, scratch)
     got = [str(a) for a in (answers or {}).get("answers", [])][: len(questions)]
     exchange = "\n".join(
-        f"- agent: {t['message'][:1500]}\n  owner: {t.get('sim', {}).get('reply')}" for t in turns
+        f"- agent: {t['message']}\n  owner: {t.get('sim', {}).get('reply')}" for t in turns
     )
     pairs = "\n".join(
         f"{i}. Q: {q}\n   A: {a}" for i, (q, a) in enumerate(zip(questions, got, strict=False), 1)
