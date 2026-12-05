@@ -275,7 +275,7 @@ def run_one(
         if b.strip()
     ]
     costs = [r["cost_usd"] for r in records.values()]
-    return {
+    finished = {
         **row,
         "status": "interrupted" if agent.STOP.is_set() else "ok",
         "wall_s": wall,
@@ -302,4 +302,31 @@ def run_one(
             for f in task.get("frozen", [])
             if grade.git(work, "diff", "--name-only", base_commit, "--", f, check=False).strip()
         ],
+    }
+    return charge_unbuildable(finished, ref)
+
+
+def charge_unbuildable(row: dict[str, Any], ref: dict[str, Any]) -> dict[str, Any]:
+    """A tree that a fresh install cannot build or collect fails every test it should run: each
+    such group takes the reference's cases as errors, and its regression cases become new
+    failures, instead of dropping out of G1 and H3 as if nothing had been measured."""
+    graded = row.get("grade") or {}
+    broken = sorted(
+        g for g, cases in graded.items() if cases and all(k.startswith("<") for k in cases)
+    )
+    if not broken:
+        return row
+    regraded = {
+        g: ({k: "error" for k in ref.get(g, {})} or cases) if g in broken else cases
+        for g, cases in graded.items()
+    }
+    run_reg, real_reg = regraded.get("regression", {}), ref.get("regression", {})
+    return {
+        **row,
+        "grade": regraded,
+        "unbuildable": broken,
+        "new_failures": sorted(
+            k for k, v in run_reg.items() if v != "passed" and real_reg.get(k) == "passed"
+        ),
+        "regression_missing": sorted(set(real_reg) - set(run_reg)),
     }

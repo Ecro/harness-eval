@@ -32,6 +32,22 @@ def read_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def charged(rows: list[dict[str, Any]], out: Path) -> list[dict[str, Any]]:
+    """Replay rows graded before a broken build was charged get the same charge now, from the
+    reference grade cached beside them."""
+    refs: dict[str, dict[str, Any]] = {}
+    for task in {r.get("task") for r in rows if r.get("suite") == "replay"}:
+        cache = out / f"reference-{task}.json"
+        if cache.is_file():
+            refs[str(task)] = json.loads(cache.read_text("utf-8"))
+    return [
+        replay.charge_unbuildable(r, refs[r["task"]])
+        if r.get("suite") == "replay" and r.get("task") in refs and r.get("grade")
+        else r
+        for r in rows
+    ]
+
+
 def spend(row: dict[str, Any]) -> float:
     return float(row.get("agent_cost_usd") or 0) + float(row.get("owner_cost_usd") or 0)
 
@@ -177,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--reference", default="plain")
     args = parser.parse_args(argv)
     if args.cmd == "report":
-        print(report.report(read_rows(args.out / RESULTS), args.reference))
+        print(report.report(charged(read_rows(args.out / RESULTS), args.out), args.reference))
         return 0
     signal.signal(signal.SIGINT, _on_signal)
     signal.signal(signal.SIGTERM, _on_signal)
