@@ -1,0 +1,6 @@
+# oh-my-claudecode in its lightest mode: the plugin loaded with --plugin-dir, every task started
+# with /oh-my-claudecode:execute, OMC's own model routing. OMC keeps state under ~/.omc, so
+# each run gets its own HOME.
+plugin = "https://github.com/Yeachan-Heo/oh-my-claudecode@v5.8.10"
+own_home = true
+prompt_prefix = "/oh-my-claudecode:execute "

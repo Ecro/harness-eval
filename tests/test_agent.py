@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from harness_eval import agent
 
@@ -41,3 +42,48 @@ def test_agent_turn_denies_tools_that_keep_the_process_alive(tmp_path, monkeypat
     agent.agent_turn("hi", None, "n", tmp_path, tmp_path / "log", agent.Options(out=tmp_path))
     i = seen["argv"].index("--disallowedTools")
     assert {"ScheduleWakeup", "CronCreate"} <= set(seen["argv"][i + 1].split(","))
+
+
+def test_replay_tasks_default_to_harness_maker_and_su_names_its_own_repo() -> None:
+    from harness_eval import replay
+
+    tasks = replay.tasks()
+    assert replay.setting(tasks["R4"], "repo") == replay.REPO_URL
+    su = tasks["SU"]
+    assert replay.setting(su, "repo").endswith("simonw/sqlite-utils")
+    assert replay.setting(su, "watched") == ("sqlite_utils", "tests")
+    assert set(su["unscored"]) <= set(su["hidden"])
+
+
+def test_code_in_a_claude_code_worktree_counts_as_a_change(tmp_path: Path) -> None:
+    """lean-wt sessions run in `claude --worktree`, under `.claude/worktrees/<name>`: code written
+    there must time the interrupt and the first code turn, as hm's `.worktrees/` does."""
+    from harness_eval.session import Changes
+
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "a.py").write_text("x = 1\n")
+    wt = tmp_path / ".claude" / "worktrees" / "S1" / "pkg"
+    wt.mkdir(parents=True)
+    (wt / "a.py").write_text("x = 1\n")
+    changes = Changes(tmp_path, ["pkg"])
+    assert not changes.changed()
+    (wt / "a.py").write_text("x = 2\n")
+    assert changes.changed()
+
+
+def test_a_session_ignores_a_parallel_sessions_worktree(tmp_path: Path) -> None:
+    from harness_eval.session import Changes
+
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "a.py").write_text("x = 1\n")
+    mine = Changes(tmp_path, ["pkg"], own="SUb")
+    other = tmp_path / ".claude" / "worktrees" / "SUa" / "pkg"
+    other.mkdir(parents=True)
+    (other / "a.py").write_text("x = 2\n")
+    assert not mine.changed()
+    own = tmp_path / ".claude" / "worktrees" / "SUb" / "pkg"
+    own.mkdir(parents=True)
+    (own / "a.py").write_text("x = 1\n")
+    assert not mine.changed(), "a fresh checkout of the same files is not a change"
+    (own / "a.py").write_text("x = 3\n")
+    assert mine.changed()

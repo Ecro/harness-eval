@@ -1,0 +1,11 @@
+# harness-maker as a user installs it: `harness-maker make` renders the harness (Side preset,
+# Claude Code, per-task worktrees), every task starts with /hm:spec, and the owner types the
+# execute and wrapup stages. The render is pinned through uv; the `hm` the rendered commands call
+# comes from PATH, so setup refuses any other installed version:
+#   uv tool install harness-maker==0.68.0
+prompt_prefix = "/hm:spec "
+stages = ["/hm:execute {slug}", "/hm:wrapup {slug}"]
+setup = [
+  "sh -c 'uv tool list 2>/dev/null | grep -qx \"harness-maker v0.68.0\"'",
+  "uv tool run --from harness-maker==0.68.0 harness-maker make . --autoloop --preset Side --targets claude-code --autonomy-level auto_full --worktree",
+]

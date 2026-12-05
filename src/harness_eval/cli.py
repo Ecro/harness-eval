@@ -32,6 +32,22 @@ def read_rows(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def charged(rows: list[dict[str, Any]], out: Path) -> list[dict[str, Any]]:
+    """Replay rows graded before a broken build was charged get the same charge now, from the
+    reference grade cached beside them."""
+    refs: dict[str, dict[str, Any]] = {}
+    for task in {r.get("task") for r in rows if r.get("suite") == "replay"}:
+        cache = out / f"reference-{task}.json"
+        if cache.is_file():
+            refs[str(task)] = json.loads(cache.read_text("utf-8"))
+    return [
+        replay.charge_unbuildable(r, refs[r["task"]])
+        if r.get("suite") == "replay" and r.get("task") in refs and r.get("grade")
+        else r
+        for r in rows
+    ]
+
+
 def spend(row: dict[str, Any]) -> float:
     return float(row.get("agent_cost_usd") or 0) + float(row.get("owner_cost_usd") or 0)
 
@@ -75,8 +91,9 @@ def run(args: argparse.Namespace) -> int:
     rows = read_rows(results)
     only = tuple(args.only)
     arms = [arm_mod.load(a) for a in args.arms]
-    units = ["saga"] if args.suite == "saga" else list(args.tasks)
-    suite_root = saga.ROOT if args.suite == "saga" else replay.ROOT
+    saga_root = (args.saga_dir or saga.ROOT).resolve()
+    units = [saga_root.name] if args.suite == "saga" else list(args.tasks)
+    suite_root = saga_root if args.suite == "saga" else replay.ROOT
     base = {
         "model": opts.model,
         "sim_model": opts.sim_model,
@@ -89,17 +106,21 @@ def run(args: argparse.Namespace) -> int:
     done = {
         (r.get("task", "saga"), r["arm"], r["arm_fingerprint"], r["rep"])
         for r in rows
-        if r.get("status") == "ok" and r.get("only", []) == list(only)
+        if r.get("status") == "ok"
+        and r.get("only", []) == list(only)
+        and r.get("suite_hash") == base["suite_hash"]  # a changed or other fixture is not done
     }
     spent = [math.fsum(spend(r) for r in rows)]
     all_tasks = replay.tasks() if args.suite == "replay" else {}
     templates: dict[tuple[str, str], Path] = {}
     for unit in units:
         for a in arms:
-            dest = opts.out / "templates" / f"{unit}-{a.name}-{a.fingerprint()}"
+            dest = (
+                opts.out / "templates" / f"{unit}-{base['suite_hash']}-{a.name}-{a.fingerprint()}"
+            )
             if not dest.exists():
                 if args.suite == "saga":
-                    saga.build_template(dest, a)
+                    saga.build_template(dest, a, saga_root)
                 else:
                     replay.build_template(dest, all_tasks[unit], a)
             templates[(unit, a.name)] = dest
@@ -120,7 +141,9 @@ def run(args: argparse.Namespace) -> int:
         print(f"[{unit}] start {a.name} rep {rep}", file=sys.stderr, flush=True)
         cell_base = {**base, "started_at": datetime.now(UTC).isoformat(timespec="seconds")}
         if args.suite == "saga":
-            row = saga.run_one(a, rep, opts, templates[(unit, a.name)], cell_base, only=only)
+            row = saga.run_one(
+                a, rep, opts, templates[(unit, a.name)], cell_base, root=saga_root, only=only
+            )
         else:
             row = replay.run_one(
                 all_tasks[unit], a, rep, opts, templates[(unit, a.name)], cell_base
@@ -152,6 +175,9 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run", help="run arms on the saga suite")
     r.add_argument("--suite", choices=["saga", "replay"], default="saga")
     r.add_argument("--tasks", nargs="*", default=["R4"], help="replay task ids")
+    r.add_argument(
+        "--saga-dir", type=Path, default=None, help="a saga fixture (default: suites/saga)"
+    )
     r.add_argument("--arms", nargs="+", default=["plain", "discipline"])
     r.add_argument("--reps", type=int, default=3)
     r.add_argument("--jobs", type=int, default=1)
@@ -167,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
     rp.add_argument("--reference", default="plain")
     args = parser.parse_args(argv)
     if args.cmd == "report":
-        print(report.report(read_rows(args.out / RESULTS), args.reference))
+        print(report.report(charged(read_rows(args.out / RESULTS), args.out), args.reference))
         return 0
     signal.signal(signal.SIGINT, _on_signal)
     signal.signal(signal.SIGTERM, _on_signal)

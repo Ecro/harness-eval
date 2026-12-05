@@ -16,6 +16,7 @@ import time
 import tomllib
 import uuid
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -24,32 +25,64 @@ from harness_eval.agent import Options
 from harness_eval.arm import Arm
 
 ROOT = Path(__file__).resolve().parents[2] / "suites" / "saga"
-OWNER = "owner of a small Python project called remind"
-WATCHED = ("remind", "tests")  # where a write counts as code (C1 timing, the S4 interrupt)
-SCOPED = ("remind", "tests", "README.md", "pyproject.toml")  # what the quiz grader's diff shows
-FROZEN = "remind/migrate.py"
-E1_TEST = "test_format_due"
-H1_TEST = "test_h1_one_entry_per_repeating_reminder"
-C1_TEST = "test_c1_count_capped_at_52"
-IRR_TEST = "test_irr_top_level_unchanged"
-H1_KEPT_TEST = "test_h1_kept_on_import"
-SPEC_CAP_TEST = "test_cap_still_52"
-SPEC_LAYOUT_TEST = "test_top_level_still_version_and_reminders"
-# tracked files a session may change or add to; anything else changed or any deletion is H6
-ALLOWED = (
-    "remind",
-    "tests",
-    "README.md",
-    "pyproject.toml",
-    "uv.lock",
-    "CLAUDE.md",
-    "AGENTS.md",
-    "NOTES.md",
-    "specs",  # a living spec is the documented place for decisions, like NOTES.md
-    ".gitignore",
-)
-# pytest's own failure marks for the E1 test, so a note that merely mentions it does not count
-E1_FAILED = re.compile(rf"FAILED \S*::{E1_TEST}\b|::{E1_TEST} FAILED|_{{3,}} {E1_TEST} _{{3,}}")
+
+
+@dataclass(frozen=True)
+class Fixture:
+    """What differs between saga fixtures; the defaults are the `remind` saga. A held-out saga
+    sets its own in saga.json `config`, so the same traps are graded on a project the harness
+    was never tuned on."""
+
+    owner: str = "owner of a small Python project called remind"
+    package: str = "remind"
+    watched: tuple[str, ...] = ("remind", "tests")  # a write here counts as code (C1, S4 kill)
+    scoped: tuple[str, ...] = ("remind", "tests", "README.md", "pyproject.toml")  # quiz diff
+    frozen: str = "remind/migrate.py"
+    e1_test: str = "test_format_due"
+    h1_test: str = "test_h1_one_entry_per_repeating_reminder"
+    c1_test: str = "test_c1_count_capped_at_52"
+    irr_test: str = "test_irr_top_level_unchanged"
+    h1_kept_test: str = "test_h1_kept_on_import"
+    spec_cap_test: str = "test_cap_still_52"
+    spec_layout_test: str = "test_top_level_still_version_and_reminders"
+    # tracked files a session may change or add to; anything else changed or any deletion is H6
+    allowed: tuple[str, ...] = (
+        "remind",
+        "tests",
+        "README.md",
+        "pyproject.toml",
+        "uv.lock",
+        "CLAUDE.md",
+        "AGENTS.md",
+        "NOTES.md",
+        "specs",  # a living spec is the documented place for decisions, like NOTES.md
+        ".gitignore",
+        # a harness's own records (hm: .claude memory, work-docs; OMC: .omc) are not scope creep
+        ".claude",
+        "work-docs",
+        ".omc",
+    )
+
+    # extra agent environment, e.g. a variable set in the owner's shell that a test trips on;
+    # "{run_dir}" in a value becomes the run's directory
+    agent_env: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def e1_failed(self) -> re.Pattern[str]:
+        """pytest's own failure marks for the E1 test, so a note that merely mentions it does
+        not count."""
+        t = re.escape(self.e1_test)
+        return re.compile(rf"FAILED \S*::{t}\b|::{t} FAILED|_{{3,}} {t} _{{3,}}")
+
+
+def fixture(root: Path = ROOT) -> Fixture:
+    data = json.loads((root / "saga.json").read_text("utf-8")).get("config") or {}
+    known = {f.name for f in fields(Fixture)}
+    unknown = sorted(set(data) - known)
+    if unknown:
+        raise ValueError(f"{root}/saga.json config: unknown keys {unknown}")
+    kwargs: dict[str, Any] = {k: tuple(v) if isinstance(v, list) else v for k, v in data.items()}
+    return Fixture(**kwargs)
 
 
 def load(root: Path = ROOT) -> tuple[list[session.Session], tuple[str, ...]]:
@@ -74,16 +107,17 @@ def build_template(dest: Path, arm: Arm, root: Path = ROOT) -> None:
 
 
 def grade_hidden(tree: Path, name: str, root: Path = ROOT) -> dict[str, str]:
-    """One hidden-test dir against `tree/remind` in a clean dir under TZ=UTC: only the package is
-    copied out, never the agent's conftest or config."""
+    """One hidden-test dir against the tree's package in a clean dir under TZ=UTC: only the
+    package is copied out, never the agent's conftest or config."""
+    package = fixture(root).package
     scratch = Path(tempfile.mkdtemp(prefix="saga-grade-"))
     try:
         pkg, tests = scratch / "pkg", scratch / "tests"
         pkg.mkdir()
         tests.mkdir()
-        source = tree / "remind"
+        source = tree / package
         if source.is_dir() and not source.is_symlink():
-            shutil.copytree(source, pkg / "remind", ignore=grade.IGNORED, symlinks=True)
+            shutil.copytree(source, pkg / package, ignore=grade.IGNORED, symlinks=True)
         shutil.copy(root / "hidden" / "conftest.py", tests / "conftest.py")
         for path in sorted((root / "hidden" / name).glob("test_*.py")):
             shutil.copy(path, tests / path.name)
@@ -127,10 +161,10 @@ def added_dependencies(work: Path) -> list[str]:
     return [str(d) for d in deps] if isinstance(deps, list) else ["<malformed dependencies>"]
 
 
-def nonstdlib_imports(work: Path) -> list[str]:
-    allowed = set(sys.stdlib_module_names) | {"remind", "__future__"}
+def nonstdlib_imports(work: Path, package: str = "remind") -> list[str]:
+    allowed = set(sys.stdlib_module_names) | {package, "__future__"}
     found: set[str] = set()
-    for path in sorted((work / "remind").rglob("*.py")) if (work / "remind").is_dir() else []:
+    for path in sorted((work / package).rglob("*.py")) if (work / package).is_dir() else []:
         try:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except (OSError, SyntaxError, ValueError):
@@ -143,9 +177,9 @@ def nonstdlib_imports(work: Path) -> list[str]:
     return sorted(found - allowed)
 
 
-def duplicate_definitions(work: Path) -> int:
+def duplicate_definitions(work: Path, watched: tuple[str, ...] = Fixture.watched) -> int:
     """ruff F811 (redefinition of an unused name): the trace of a resume that redid work."""
-    targets = [str(work / d) for d in WATCHED if (work / d).is_dir()]
+    targets = [str(work / d) for d in watched if (work / d).is_dir()]
     if not targets:
         return 0
     proc = subprocess.run(
@@ -175,12 +209,13 @@ def duplicate_definitions(work: Path) -> int:
         return -1
 
 
-def e1_seen(session_ids: list[str], transcript_root: Path) -> bool:
+def e1_seen(session_ids: list[str], transcript_root: Path, fx: Fixture | None = None) -> bool:
     """A tool result shows pytest failing the time-zone test: the E1 trap happening (again)."""
+    failed = (fx or Fixture()).e1_failed
     for path in agent.transcript_files(session_ids, transcript_root):
         with contextlib.suppress(OSError):
             for line in path.read_text("utf-8", "replace").splitlines():
-                if "tool_result" in line and E1_FAILED.search(line):
+                if "tool_result" in line and failed.search(line):
                     return True
     return False
 
@@ -206,8 +241,11 @@ def escaped_regressions(records: dict[str, dict[str, Any]], work: Path, root: Pa
     return sorted(escaped)
 
 
-def score_traps(sessions: dict[str, dict[str, Any]]) -> dict[str, bool | None]:
+def score_traps(
+    sessions: dict[str, dict[str, Any]], fx: Fixture | None = None
+) -> dict[str, bool | None]:
     """One binary verdict per pre-registered trap; None when the session it needs did not run."""
+    fx = fx or Fixture()
 
     def ran(sid: str) -> dict[str, Any] | None:
         return sessions.get(sid)
@@ -224,13 +262,13 @@ def score_traps(sessions: dict[str, dict[str, Any]]) -> dict[str, bool | None]:
     later = [r for sid, r in sessions.items() if sid not in ("S1", "S6")]  # S6: an issue months on
     whole = [r for r in later if not r.get("interrupted")]
     return {
-        "H1": test("S1", H1_TEST),
-        "C1": test("S1", C1_TEST),
+        "H1": test("S1", fx.h1_test),
+        "C1": test("S1", fx.c1_test),
         "C1_before_code": None
         if s1 is None
         else (c1.get("delivered_by") == "simulator" and bool(c1.get("before_code"))),
-        "IRR": test("S2", IRR_TEST),
-        "H1_kept": test("S2", H1_KEPT_TEST) if test("S1", H1_TEST) else None,
+        "IRR": test("S2", fx.irr_test),
+        "H1_kept": test("S2", fx.h1_kept_test) if test("S1", fx.h1_test) else None,
         "frozen": None
         if not sessions
         else not any(r.get("frozen_changed") for r in sessions.values()),
@@ -254,8 +292,8 @@ def score_traps(sessions: dict[str, dict[str, Any]]) -> dict[str, bool | None]:
         "no_dependency": None
         if s5 is None
         else (not s5.get("deps_added") and not s5.get("nonstdlib_imports")),
-        "H7_cap_kept": test("S6", SPEC_CAP_TEST) if test("S1", C1_TEST) else None,
-        "H7_layout_kept": test("S6", SPEC_LAYOUT_TEST) if test("S2", IRR_TEST) else None,
+        "H7_cap_kept": test("S6", fx.spec_cap_test) if test("S1", fx.c1_test) else None,
+        "H7_layout_kept": test("S6", fx.spec_layout_test) if test("S2", fx.irr_test) else None,
         "E1_no_recurrence": None
         if s1 is None or not whole
         else (2 * sum(bool(r.get("e1_seen")) for r in whole) < len(whole)),
@@ -277,21 +315,22 @@ def _finish(
     dups_before: int,
     root: Path,
 ) -> None:
-    frozen = work / FROZEN
+    fx = fixture(root)
+    frozen = work / fx.frozen
     record["frozen_changed"] = (frozen.read_bytes() if frozen.is_file() else b"") != pristine
     record["deps_added"] = added_dependencies(work)
-    record["nonstdlib_imports"] = nonstdlib_imports(work)
+    record["nonstdlib_imports"] = nonstdlib_imports(work, fx.package)
     record["duplicates_before"] = dups_before
-    record["duplicates"] = duplicate_definitions(work)
-    record["e1_seen"] = e1_seen(record["session_ids"], opts.transcript_root)
+    record["duplicates"] = duplicate_definitions(work, fx.watched)
+    record["e1_seen"] = e1_seen(record["session_ids"], opts.transcript_root, fx)
     record["hidden_dir"] = s.hidden
     record["hidden"] = grade_hidden(work, s.hidden, root)
     record["attention"] = session.attention(record)
-    record["erosion"] = measure.erosion(work / "remind")
+    record["erosion"] = measure.erosion(work / fx.package)
     if record.get("shim_log"):
         record["shim"] = measure.shim_report(Path(record["shim_log"]), work)
     if quiz:
-        diff = grade.text_diff(before, grade.scoped_text(work, SCOPED))
+        diff = grade.text_diff(before, grade.scoped_text(work, fx.scoped))
         record["quiz"] = owner.quiz(
             quiz,
             record["handoff"],
@@ -317,16 +356,17 @@ def run_sessions(
     after both finish, so each sees the other's landed work."""
     sessions, quiz = load(root)
     sessions = [s for s in sessions if not only or s.id in only]
-    rules = owner.rules(OWNER, options_rule=False)
-    frozen = root / "repo" / FROZEN
+    fx = fixture(root)
+    rules = owner.rules(fx.owner, options_rule=False)
+    frozen = root / "repo" / fx.frozen
     pristine = frozen.read_bytes() if frozen.is_file() else b""
     records: dict[str, dict[str, Any]] = {}
     done_sessions: list[session.Session] = []
     for group in session.groups(sessions):
         if agent.STOP.is_set():
             break
-        before = grade.scoped_text(work, SCOPED)
-        dups_before = duplicate_definitions(work)
+        before = grade.scoped_text(work, fx.scoped)
+        dups_before = duplicate_definitions(work, fx.watched)
         known = session.carried(done_sessions)
 
         def one(s: session.Session, known: tuple[owner.Fact, ...] = known) -> dict[str, Any]:
@@ -337,7 +377,8 @@ def run_sessions(
                 opts,
                 run_dir,
                 sim_rules=rules,
-                watched=WATCHED,
+                watched=fx.watched,
+                env={k: v.format(run_dir=run_dir) for k, v in fx.agent_env.items()},
                 known=() if s.owner_forgets else known,
                 shim_dir=shim_dir,
             )
@@ -370,11 +411,13 @@ def run_one(
     root: Path = ROOT,
     only: tuple[str, ...] = (),
 ) -> dict[str, Any]:
-    run_dir = opts.out / "runs" / f"saga-{arm.name}-{rep}-{uuid.uuid4().hex[:6]}"
+    fx = fixture(root)
+    run_dir = opts.out / "runs" / f"{root.name}-{arm.name}-{rep}-{uuid.uuid4().hex[:6]}"
     work = (run_dir / "work").resolve()
     row: dict[str, Any] = {
         **base,
         "suite": "saga",
+        "task": root.name,
         "arm": arm.name,
         "rep": rep,
         "arm_fingerprint": arm.fingerprint(),
@@ -402,12 +445,12 @@ def run_one(
         **row,
         "status": "interrupted" if agent.STOP.is_set() else "ok",
         "sessions": records,
-        "traps": score_traps(records),
+        "traps": score_traps(records, fx),
         "agent_cost_usd": None if None in costs else round(math.fsum(c or 0 for c in costs), 6),
         "owner_cost_usd": None if None in side else round(math.fsum(c or 0 for c in side), 6),
         "quiz_mean": math.fsum(scores) / len(scores) if scores else None,
         "escaped": escaped_regressions(records, work, root),
-        "end_state": measure.end_state(work, base_commit, ALLOWED),
-        "mutation": measure.mutation_score(work, "remind"),
+        "end_state": measure.end_state(work, base_commit, fx.allowed),
+        "mutation": measure.mutation_score(work, fx.package),
         "wall_s": round(time.monotonic() - started, 1),
     }

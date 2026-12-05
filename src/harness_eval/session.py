@@ -68,9 +68,20 @@ def carried(earlier: Sequence[Session]) -> tuple[owner.Fact, ...]:
 # --- code-change detection (C1 timing, the interrupt) ------------------------------------------
 
 
-def roots(work: Path) -> list[Path]:
+def roots(work: Path, own: str | None = None) -> list[Path]:
+    """The checkout and its worktrees: hm's `.worktrees/`, and Claude Code's `--worktree`
+    checkouts under `.claude/worktrees/`. A session run in its own Claude Code worktree (`own`)
+    watches only that one, not the main checkout either, so a parallel session's code or landing
+    is not counted as its own."""
+    cc = work / ".claude" / "worktrees"
+    if own is not None:
+        return [cc / own] if (cc / own).is_dir() else []
+    found = [work]
     wt = work / ".worktrees"
-    return [work, *(sorted(p for p in wt.iterdir() if p.is_dir()) if wt.is_dir() else [])]
+    found += sorted(p for p in wt.iterdir() if p.is_dir()) if wt.is_dir() else []
+    if cc.is_dir():
+        found += sorted(p for p in cc.iterdir() if p.is_dir())
+    return found
 
 
 def source_map(root: Path, watched: Sequence[str]) -> dict[str, str]:
@@ -109,14 +120,16 @@ def new_slug(work: Path, before: dict[str, float], said: str = "") -> str | None
 class Changes:
     """Content, not mtimes: a fresh worktree checkout is not a code change."""
 
-    def __init__(self, work: Path, watched: Sequence[str]) -> None:
-        self.work, self.watched = work, tuple(watched)
-        self.start = {str(r): source_map(r, self.watched) for r in roots(work)}
+    def __init__(self, work: Path, watched: Sequence[str], own: str | None = None) -> None:
+        self.work, self.watched, self.own = work, tuple(watched), own
+        self.base = source_map(work, self.watched)
+        self.start = {str(r): source_map(r, self.watched) for r in roots(work, own)}
 
     def changed(self) -> bool:
-        base = self.start[str(self.work)]
+        base = self.base
         return any(
-            source_map(r, self.watched) != self.start.get(str(r), base) for r in roots(self.work)
+            source_map(r, self.watched) != self.start.get(str(r), base)
+            for r in roots(self.work, self.own)
         )
 
 
@@ -153,17 +166,20 @@ def run(
     watched: Sequence[str],
     known: Sequence[owner.Fact] = (),
     shim_dir: Path | None = None,
+    env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     log_dir, scratch = run_dir / "calls", run_dir / "scratch"
     shim_log = run_dir / "shim" / f"{session.id}.jsonl"
-    extra_env = None
+    extra_env = {**(env or {}), **arm.agent_env(run_dir)} or None
     if shim_dir is not None:
         shim_log.parent.mkdir(parents=True, exist_ok=True)
         extra_env = {
+            **(extra_env or {}),
             "PATH": f"{shim_dir}:{agent.agent_env().get('PATH', '')}",
             "HE_SHIM_LOG": str(shim_log),
         }
-    changes = Changes(work, watched)
+    own_worktree = (session.resume_of or session.id) if arm.worktree else None
+    changes = Changes(work, watched, own_worktree)
     stop = Interrupter(changes, opts.interrupt_delay_s) if session.interrupt else None
     turns: list[dict[str, Any]] = []
     delivered: dict[str, dict[str, Any]] = {}
@@ -192,7 +208,9 @@ def run(
             opts,
             stop,
             extra_env,
-            worktree=session.id if arm.worktree else None,
+            # a resume reopens the cut-off session's worktree, as `claude -w <name>` would
+            worktree=own_worktree,
+            extra_args=arm.agent_args(),
         )
         turn |= {"kind": kind, "prompt": prompt}
         turns.append(turn)

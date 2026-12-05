@@ -7,6 +7,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -60,32 +61,57 @@ def tasks(root: Path = ROOT) -> dict[str, dict[str, Any]]:
     return {t["id"]: t for t in json.loads((root / "tasks.json").read_text("utf-8"))["tasks"]}
 
 
-def history() -> Path:
-    """A full clone of harness-maker (HE_HISTORY overrides): the source of base commits."""
+def setting(task: dict[str, Any], key: str) -> Any:
+    """A task's own repo, owner and paths; harness-maker's when the task names none."""
+    defaults = {
+        "repo": REPO_URL,
+        "owner": OWNER,
+        "watched": WATCHED,
+        "scoped": SCOPED,
+        "allowed": ALLOWED,
+    }
+    value = task.get(key, defaults[key])
+    return tuple(value) if isinstance(value, list) else value
+
+
+def history(url: str = REPO_URL) -> Path:
+    """A full clone of the task's repo (HE_HISTORY overrides harness-maker's): the source of
+    base commits."""
     local = os.environ.get("HE_HISTORY")
-    if local:
+    if local and url == REPO_URL:
         return Path(local)
-    dest = Path("/var/tmp/harness-eval-history/harness-maker")
+    dest = Path("/var/tmp/harness-eval-history") / url.rstrip("/").rsplit("/", 1)[-1]
     if not (dest / ".git").is_dir():
         dest.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run(["git", "clone", "-q", REPO_URL, str(dest)], check=True, timeout=1200)
+        subprocess.run(["git", "clone", "-q", url, str(dest)], check=True, timeout=1200)
     return dest
 
 
-def checkout(dest: Path, commit: str) -> None:
+def checkout(dest: Path, commit: str, task: dict[str, Any] | None = None) -> None:
     """A repo holding `commit` and its ancestors only: some tests read old commits, and
-    nothing from the future is reachable."""
+    nothing from the future is reachable. A task's `prepare` commands (e.g. a pinned
+    `uv lock` for a repo that has no lockfile) run next and are committed, the same for
+    every arm and for the reference tree."""
+    task = task or {}
+    source = history(setting(task, "repo"))
     dest.mkdir(parents=True)
     grade.git(dest, "init", "-q", "-b", "main")
-    full = grade.git(history(), "rev-parse", f"{commit}^{{commit}}").strip()
-    grade.git(dest, "fetch", "-q", "--no-tags", str(history()), full)
+    full = grade.git(source, "rev-parse", f"{commit}^{{commit}}").strip()
+    grade.git(dest, "fetch", "-q", "--no-tags", str(source), full)
     grade.git(dest, "reset", "-q", "--hard", "FETCH_HEAD")
     grade.git(dest, "config", "user.name", "dev")
     grade.git(dest, "config", "user.email", "dev@example.invalid")
+    for command in task.get("prepare", []):
+        subprocess.run(
+            shlex.split(command), cwd=dest, check=True, timeout=1200, capture_output=True
+        )
+    if task.get("prepare") and grade.git(dest, "status", "--porcelain").strip():
+        grade.git(dest, "add", "-A")
+        grade.git(dest, "commit", "-q", "--no-verify", "-m", "prepare")
 
 
 def build_template(dest: Path, task: dict[str, Any], arm: Arm) -> None:
-    checkout(dest, task["base"])
+    checkout(dest, task["base"], task)
     arm.install(dest)
     if grade.git(dest, "status", "--porcelain").strip():  # a new AGENTS.md is untracked
         grade.git(dest, "add", "-A")
@@ -158,7 +184,7 @@ def grade_tree(work: Path, task: dict[str, Any]) -> dict[str, Any]:
             dest.write_bytes(
                 subprocess.run(
                     ["git", "show", f"{task['fix_commit']}:{rel}"],
-                    cwd=history(),
+                    cwd=history(setting(task, "repo")),
                     capture_output=True,
                     check=True,
                     timeout=60,
@@ -178,7 +204,7 @@ def reference(task: dict[str, Any], out: Path) -> dict[str, Any]:
         return json.loads(cache.read_text("utf-8"))
     tree = out / "reference" / task["id"]
     if not tree.exists():
-        checkout(tree, task["fix_commit"])
+        checkout(tree, task["fix_commit"], task)
     graded = grade_tree(tree, task)
     cache.write_text(json.dumps(graded, indent=1), "utf-8")
     return graded
@@ -202,7 +228,8 @@ def run_one(
     grade.copy_tree(template, work)
     base_commit = grade.git(work, "rev-parse", "HEAD").strip()
     shim_dir = measure.install_shim(run_dir / "shim-bin")
-    rules = owner.rules(OWNER, options_rule=True)
+    rules = owner.rules(setting(task, "owner"), options_rule=True)
+    watched, scoped = setting(task, "watched"), setting(task, "scoped")
     sessions = [session.session_of(s) for s in task["sessions"]]
     records: dict[str, Any] = {}
     started = time.monotonic()
@@ -210,16 +237,16 @@ def run_one(
         for group in session.groups(sessions):
             if agent.STOP.is_set():
                 break
-            before = grade.scoped_text(work, SCOPED)
+            before = grade.scoped_text(work, scoped)
 
             def one(s: session.Session) -> dict[str, Any]:
                 return session.run(
-                    s, arm, work, opts, run_dir, sim_rules=rules, watched=WATCHED, shim_dir=shim_dir
+                    s, arm, work, opts, run_dir, sim_rules=rules, watched=watched, shim_dir=shim_dir
                 )
 
             with ThreadPoolExecutor(max_workers=len(group)) as pool:
                 done = list(pool.map(one, group))
-            diff = grade.text_diff(before, grade.scoped_text(work, SCOPED))
+            diff = grade.text_diff(before, grade.scoped_text(work, scoped))
             for s, rec in zip(group, done, strict=True):
                 rec["attention"] = session.attention(rec)
                 rec["shim"] = measure.shim_report(Path(rec["shim_log"]), work)
@@ -248,12 +275,13 @@ def run_one(
         if b.strip()
     ]
     costs = [r["cost_usd"] for r in records.values()]
-    return {
+    finished = {
         **row,
         "status": "interrupted" if agent.STOP.is_set() else "ok",
         "wall_s": wall,
         "sessions": records,
         "grade": graded,
+        "unscored": task.get("unscored", []),  # recorded hidden groups that G1 leaves out
         "agent_cost_usd": None if None in costs else round(sum(c or 0 for c in costs), 6),
         "owner_cost_usd": round(
             sum(
@@ -268,10 +296,37 @@ def run_one(
         "regression_missing": sorted(set(real_reg) - set(run_reg)),
         "unmerged_branches": branches,  # work committed but never landed on HEAD
         "dirty": bool(grade.git(work, "status", "--porcelain", "--untracked-files=no").strip()),
-        "end_state": measure.end_state(work, base_commit, ALLOWED),
+        "end_state": measure.end_state(work, base_commit, setting(task, "allowed")),
         "frozen_changed": [
             f
             for f in task.get("frozen", [])
             if grade.git(work, "diff", "--name-only", base_commit, "--", f, check=False).strip()
         ],
+    }
+    return charge_unbuildable(finished, ref)
+
+
+def charge_unbuildable(row: dict[str, Any], ref: dict[str, Any]) -> dict[str, Any]:
+    """A tree that a fresh install cannot build or collect fails every test it should run: each
+    such group takes the reference's cases as errors, and its regression cases become new
+    failures, instead of dropping out of G1 and H3 as if nothing had been measured."""
+    graded = row.get("grade") or {}
+    broken = sorted(
+        g for g, cases in graded.items() if cases and all(k.startswith("<") for k in cases)
+    )
+    if not broken:
+        return row
+    regraded = {
+        g: ({k: "error" for k in ref.get(g, {})} or cases) if g in broken else cases
+        for g, cases in graded.items()
+    }
+    run_reg, real_reg = regraded.get("regression", {}), ref.get("regression", {})
+    return {
+        **row,
+        "grade": regraded,
+        "unbuildable": broken,
+        "new_failures": sorted(
+            k for k, v in run_reg.items() if v != "passed" and real_reg.get(k) == "passed"
+        ),
+        "regression_missing": sorted(set(real_reg) - set(run_reg)),
     }

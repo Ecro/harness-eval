@@ -115,7 +115,7 @@ def replay_items(row: dict[str, Any]) -> dict[str, float | bool | None]:
     hidden = [
         v
         for k, cases in (row.get("grade") or {}).items()
-        if k != "regression"
+        if k != "regression" and k not in (row.get("unscored") or ())
         for t, v in cases.items()
         if not t.startswith("<")
     ]
@@ -184,7 +184,7 @@ def report(rows: list[dict[str, Any]], reference: str, rules_path: Path = RULES)
     for row in rows:
         if row.get("status") != "ok":
             continue
-        unit = row.get("task") or "saga" + (
+        unit = (row.get("task") or "saga") + (
             "[" + ",".join(row["only"]) + "]" if row.get("only") else ""
         )
         get = replay_items if row.get("suite") == "replay" else items

@@ -32,3 +32,39 @@ def test_numbers_within_rerun_spread_are_indistinguishable() -> None:
 def test_slope() -> None:
     assert _slope([1, 2, 3]) == 1.0
     assert _slope([5]) is None
+
+
+def test_only_rows_keep_their_own_unit_when_tagged_with_a_task() -> None:
+    from harness_eval import report
+
+    row = {"status": "ok", "suite": "saga", "task": "saga", "only": ["S1"], "arm": "plain"}
+    out = report.report([row], "plain")
+    assert "saga[S1]" in out
+
+
+def test_unscored_hidden_groups_stay_out_of_g1() -> None:
+    from harness_eval.report import replay_items
+
+    row = {
+        "grade": {"core": {"a": "passed"}, "record": {"b": "failed"}},
+        "unscored": ["record"],
+    }
+    assert replay_items(row)["G1_hidden_pass"] == 1.0
+
+
+def test_a_tree_that_cannot_build_fails_its_tests_instead_of_dropping_out() -> None:
+    from harness_eval.replay import charge_unbuildable
+    from harness_eval.report import replay_items
+
+    ref = {"regression": {"t_old": "passed"}, "sua": {"t_a": "passed", "t_b": "passed"}}
+    row = {
+        "grade": {"regression": {"<collection>": "error"}, "sua": {"<collection>": "error"}},
+        "new_failures": [],
+    }
+    charged = charge_unbuildable(row, ref)
+    assert charged["unbuildable"] == ["regression", "sua"]
+    assert charged["new_failures"] == ["t_old"]
+    items = replay_items(charged)
+    assert items["G1_hidden_pass"] == 0.0 and items["H3_no_escaped_regression"] is False
+    built = {"grade": {"sua": {"t_a": "passed"}}, "new_failures": []}
+    assert charge_unbuildable(built, ref) is built

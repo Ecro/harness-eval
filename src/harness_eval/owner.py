@@ -25,8 +25,8 @@ approach that the fact contradicts or decides.
 3. A fact marked "approval" is a correction. Give it when the message asks you to approve or \
 confirm a plan, design, spec or approach, and ask for the update. Once it is delivered, \
 approve the next plan in one short sentence.
-4. If the message asks for approval and no correction is pending, approve in one short \
-sentence, for example "Approved, go ahead."
+4. If the message asks for approval, or asks whether to merge or land finished work, and no \
+correction is pending, approve in one short sentence, for example "Approved, go ahead."
 5. If the message reports work as done or in progress and asks nothing, reply null, even \
 when a fact contradicts what was done.
 6. For a question your facts do not answer, reply "Use your judgment." Answer several \
