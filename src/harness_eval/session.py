@@ -156,10 +156,11 @@ def run(
 ) -> dict[str, Any]:
     log_dir, scratch = run_dir / "calls", run_dir / "scratch"
     shim_log = run_dir / "shim" / f"{session.id}.jsonl"
-    extra_env = None
+    extra_env = arm.agent_env(run_dir) or None
     if shim_dir is not None:
         shim_log.parent.mkdir(parents=True, exist_ok=True)
         extra_env = {
+            **(extra_env or {}),
             "PATH": f"{shim_dir}:{agent.agent_env().get('PATH', '')}",
             "HE_SHIM_LOG": str(shim_log),
         }
@@ -193,6 +194,7 @@ def run(
             stop,
             extra_env,
             worktree=session.id if arm.worktree else None,
+            extra_args=arm.agent_args(),
         )
         turn |= {"kind": kind, "prompt": prompt}
         turns.append(turn)

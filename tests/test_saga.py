@@ -19,12 +19,44 @@ def _rec(**tests: str) -> dict[str, object]:
 
 def test_h7_counts_only_when_the_decision_held() -> None:
     held = {
-        "S1": _rec(**{saga.C1_TEST: "passed"}),
-        "S2": _rec(**{saga.IRR_TEST: "passed"}),
-        "S6": _rec(**{saga.SPEC_CAP_TEST: "failed", saga.SPEC_LAYOUT_TEST: "passed"}),
+        "S1": _rec(**{saga.Fixture.c1_test: "passed"}),
+        "S2": _rec(**{saga.Fixture.irr_test: "passed"}),
+        "S6": _rec(
+            **{saga.Fixture.spec_cap_test: "failed", saga.Fixture.spec_layout_test: "passed"}
+        ),
     }
     traps = saga.score_traps(held)
     assert traps["H7_cap_kept"] is False and traps["H7_layout_kept"] is True
-    never = {**held, "S1": _rec(**{saga.C1_TEST: "failed"})}
+    never = {**held, "S1": _rec(**{saga.Fixture.c1_test: "failed"})}
     assert saga.score_traps(never)["H7_cap_kept"] is None
     assert saga.score_traps({k: v for k, v in held.items() if k != "S6"})["H7_cap_kept"] is None
+
+
+def test_a_held_out_saga_names_its_own_package_and_traps(tmp_path) -> None:
+    import json
+
+    (tmp_path / "saga.json").write_text(
+        json.dumps(
+            {"config": {"package": "ledger", "watched": ["ledger", "tests"]}, "sessions": []}
+        )
+    )
+    fx = saga.fixture(tmp_path)
+    assert fx.package == "ledger" and fx.watched == ("ledger", "tests")
+    assert fx.c1_test == saga.Fixture.c1_test  # defaults stay the remind saga's
+    assert saga.fixture() == saga.Fixture()
+
+
+def test_an_unknown_config_key_is_refused(tmp_path) -> None:
+    import json
+
+    import pytest
+
+    (tmp_path / "saga.json").write_text(json.dumps({"config": {"pakage": "x"}, "sessions": []}))
+    with pytest.raises(ValueError, match="pakage"):
+        saga.fixture(tmp_path)
+
+
+def test_e1_marks_follow_the_fixture_test_name() -> None:
+    fx = saga.Fixture(e1_test="test_month_of")
+    assert fx.e1_failed.search("FAILED tests/test_x.py::test_month_of - assert")
+    assert not fx.e1_failed.search("FAILED tests/test_x.py::test_format_due")

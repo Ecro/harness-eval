@@ -198,6 +198,7 @@ def agent_turn(
     should_kill: Callable[[], bool] | None = None,
     extra_env: dict[str, str] | None = None,
     worktree: str | None = None,
+    extra_args: list[str] | None = None,
 ) -> dict[str, Any]:
     """One agent call: a fresh session under `new_id`, or a resume of `session_id`. With
     `worktree`, the call runs in Claude Code's own worktree of that name (a resume re-enters it)."""
@@ -223,6 +224,7 @@ def agent_turn(
     argv += ["--resume", session_id] if session_id else ["--session-id", new_id]
     if worktree:
         argv += ["--worktree", worktree]
+    argv += extra_args or []
     started = time.monotonic()
     env = agent_env(opts.pass_env, opts.agent_tz)
     if extra_env:

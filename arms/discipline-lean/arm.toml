@@ -1,0 +1,6 @@
+# plain + discipline for the 5-arm bench: lean-harness 0.3.7's rules block (dddd77a) in CLAUDE.md,
+# with no hooks and no `git land`. The three sentences that said a hook does a check now tell
+# the agent to do that check itself. Measures what lean's hooks and structure add over the same
+# words alone.
+[files]
+"CLAUDE.md" = "CLAUDE.md"

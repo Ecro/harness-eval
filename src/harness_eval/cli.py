@@ -75,8 +75,9 @@ def run(args: argparse.Namespace) -> int:
     rows = read_rows(results)
     only = tuple(args.only)
     arms = [arm_mod.load(a) for a in args.arms]
-    units = ["saga"] if args.suite == "saga" else list(args.tasks)
-    suite_root = saga.ROOT if args.suite == "saga" else replay.ROOT
+    saga_root = (args.saga_dir or saga.ROOT).resolve()
+    units = [saga_root.name] if args.suite == "saga" else list(args.tasks)
+    suite_root = saga_root if args.suite == "saga" else replay.ROOT
     base = {
         "model": opts.model,
         "sim_model": opts.sim_model,
@@ -99,7 +100,7 @@ def run(args: argparse.Namespace) -> int:
             dest = opts.out / "templates" / f"{unit}-{a.name}-{a.fingerprint()}"
             if not dest.exists():
                 if args.suite == "saga":
-                    saga.build_template(dest, a)
+                    saga.build_template(dest, a, saga_root)
                 else:
                     replay.build_template(dest, all_tasks[unit], a)
             templates[(unit, a.name)] = dest
@@ -120,7 +121,9 @@ def run(args: argparse.Namespace) -> int:
         print(f"[{unit}] start {a.name} rep {rep}", file=sys.stderr, flush=True)
         cell_base = {**base, "started_at": datetime.now(UTC).isoformat(timespec="seconds")}
         if args.suite == "saga":
-            row = saga.run_one(a, rep, opts, templates[(unit, a.name)], cell_base, only=only)
+            row = saga.run_one(
+                a, rep, opts, templates[(unit, a.name)], cell_base, root=saga_root, only=only
+            )
         else:
             row = replay.run_one(
                 all_tasks[unit], a, rep, opts, templates[(unit, a.name)], cell_base
@@ -152,6 +155,9 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run", help="run arms on the saga suite")
     r.add_argument("--suite", choices=["saga", "replay"], default="saga")
     r.add_argument("--tasks", nargs="*", default=["R4"], help="replay task ids")
+    r.add_argument(
+        "--saga-dir", type=Path, default=None, help="a saga fixture (default: suites/saga)"
+    )
     r.add_argument("--arms", nargs="+", default=["plain", "discipline"])
     r.add_argument("--reps", type=int, default=3)
     r.add_argument("--jobs", type=int, default=1)

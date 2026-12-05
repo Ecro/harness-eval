@@ -66,3 +66,37 @@ def test_git_config_is_set_in_the_work_repo_and_fingerprinted(tmp_path) -> None:
     assert got.stdout.strip() == "!echo land"
     assert arm.fingerprint() != Arm(name="lean").fingerprint()
     assert ablate(arm, drop_line=0).git_config == arm.git_config
+
+
+def test_setup_runs_in_the_work_tree_and_changes_the_fingerprint(tmp_path) -> None:
+    arm = Arm(name="a", setup=("touch made-by-setup",))
+    arm.install(tmp_path)
+    assert (tmp_path / "made-by-setup").is_file()
+    assert arm.fingerprint() != Arm(name="a").fingerprint()
+
+
+def test_own_home_links_tools_but_keeps_the_operator_config(tmp_path, monkeypatch) -> None:
+    operator = tmp_path / "operator"
+    (operator / ".local").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(operator))
+    monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
+    env = Arm(name="a", own_home=True).agent_env(tmp_path / "run")
+    home = tmp_path / "run" / "home"
+    assert env == {"HOME": str(home), "CLAUDE_CONFIG_DIR": str(operator / ".claude")}
+    assert (home / ".local").resolve() == (operator / ".local").resolve()
+    assert Arm(name="a").agent_env(tmp_path / "run") == {}
+
+
+def test_plugin_dir_reaches_the_agent_args(tmp_path) -> None:
+    assert Arm(name="a", plugin_dir=tmp_path).agent_args() == ["--plugin-dir", str(tmp_path)]
+    assert Arm(name="a").agent_args() == []
+
+
+def test_shipped_bench_arms_load() -> None:
+    from harness_eval.arm import load
+
+    hm = load("hm")
+    assert hm.prompt_prefix == "/hm:spec " and hm.setup and len(hm.stages) == 2
+    disc = load("discipline-lean")
+    text = disc.files["CLAUDE.md"].read_text("utf-8")
+    assert "hook" not in text and "git land" not in text and "whole test suite once" in text
