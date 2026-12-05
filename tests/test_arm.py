@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from harness_eval.arm import Arm, ablate
 
 
@@ -111,3 +113,18 @@ def test_a_failing_setup_says_why(tmp_path) -> None:
 
     with pytest.raises(RuntimeError, match="no-such-file"):
         Arm(name="a", setup=("ls no-such-file",)).install(tmp_path)
+
+
+def test_own_home_tolerates_a_parallel_session_linking_first(tmp_path, monkeypatch) -> None:
+    operator = tmp_path / "operator"
+    (operator / ".local").mkdir(parents=True)
+    monkeypatch.setenv("HOME", str(operator))
+    real = Path.symlink_to
+
+    def racing(self: Path, target: Path) -> None:
+        real(self, target)  # the other session wins the race
+        raise FileExistsError(17, "File exists")
+
+    monkeypatch.setattr(Path, "symlink_to", racing)
+    env = Arm(name="a", own_home=True).agent_env(tmp_path / "run")
+    assert (Path(env["HOME"]) / ".local").is_symlink()

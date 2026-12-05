@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import hashlib
 import os
 import shlex
@@ -101,7 +102,8 @@ class Arm:
         for name in (".gitconfig", *HOME_LINKS, *own):
             link = home / name
             if (operator / name).exists() and not (link.exists() or link.is_symlink()):
-                link.symlink_to(operator / name)
+                with contextlib.suppress(FileExistsError):  # parallel sessions share the home
+                    link.symlink_to(operator / name)
         return {"HOME": str(home), **({"CLAUDE_CONFIG_DIR": config} if config else {})}
 
     def fingerprint(self) -> str:
