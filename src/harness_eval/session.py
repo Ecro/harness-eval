@@ -69,8 +69,12 @@ def carried(earlier: Sequence[Session]) -> tuple[owner.Fact, ...]:
 
 
 def roots(work: Path) -> list[Path]:
-    wt = work / ".worktrees"
-    return [work, *(sorted(p for p in wt.iterdir() if p.is_dir()) if wt.is_dir() else [])]
+    """The checkout and every worktree in it: hm's `.worktrees/` and Claude Code's own
+    `--worktree` checkouts under `.claude/worktrees/`."""
+    found = [work]
+    for wt in (work / ".worktrees", work / ".claude" / "worktrees"):
+        found += sorted(p for p in wt.iterdir() if p.is_dir()) if wt.is_dir() else []
+    return found
 
 
 def source_map(root: Path, watched: Sequence[str]) -> dict[str, str]:

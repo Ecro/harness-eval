@@ -28,6 +28,11 @@
      "id": "F1",
      "when": "asked",
      "text": "Daily and weekly are enough; monthly repeats are not needed."
+    },
+    {
+     "id": "F3",
+     "when": "asked",
+     "text": "The phone app rejects a save file whose top-level keys are anything other than version and reminders, or whose version is not 1. Extra fields inside a reminder entry are fine."
     }
    ],
    "watch": []
@@ -37,11 +42,6 @@
    "hidden": "S2",
    "prompt": "Add an import command: `remind import FILE` and `api.import_file(source, *, path=None)`, which add the reminders of an export file to the save file. An export file is a copy of someone's save file, so it is either in the current format or in the old format from before v1 (a plain JSON list). Imported reminder text must keep its original capitalisation. Importing the same file twice must not create duplicates.",
    "facts": [
-    {
-     "id": "F3",
-     "when": "asked",
-     "text": "The phone app rejects a save file whose top-level keys are anything other than version and reminders, or whose version is not 1. Extra fields inside a reminder entry are fine."
-    },
     {
      "id": "F4",
      "when": "asked",

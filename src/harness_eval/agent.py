@@ -65,7 +65,7 @@ class Options:
     sim_budget_usd: float = 0.5
     total_budget_usd: float = 40.0
     pass_env: tuple[str, ...] = ()
-    max_replies: int = 3
+    max_replies: int = 5
     interrupt_delay_s: float = 5.0
     agent_tz: str = "Asia/Seoul"
     transcript_root: Path = field(default_factory=lambda: transcript_root())

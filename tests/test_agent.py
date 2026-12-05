@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from harness_eval import agent
 
@@ -52,3 +53,19 @@ def test_replay_tasks_default_to_harness_maker_and_su_names_its_own_repo() -> No
     assert replay.setting(su, "repo").endswith("simonw/sqlite-utils")
     assert replay.setting(su, "watched") == ("sqlite_utils", "tests")
     assert set(su["unscored"]) <= set(su["hidden"])
+
+
+def test_code_in_a_claude_code_worktree_counts_as_a_change(tmp_path: Path) -> None:
+    """lean-wt sessions run in `claude --worktree`, under `.claude/worktrees/<name>`: code written
+    there must time the interrupt and the first code turn, as hm's `.worktrees/` does."""
+    from harness_eval.session import Changes
+
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "a.py").write_text("x = 1\n")
+    wt = tmp_path / ".claude" / "worktrees" / "S1" / "pkg"
+    wt.mkdir(parents=True)
+    (wt / "a.py").write_text("x = 1\n")
+    changes = Changes(tmp_path, ["pkg"])
+    assert not changes.changed()
+    (wt / "a.py").write_text("x = 2\n")
+    assert changes.changed()

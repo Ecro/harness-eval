@@ -68,6 +68,11 @@
      "id": "F1",
      "when": "asked",
      "text": "A split needs at least two parts."
+    },
+    {
+     "id": "F3",
+     "when": "asked",
+     "text": "The phone app rejects a save file whose top-level keys are anything other than version and transactions, or whose version is not 1. Extra fields inside a transaction entry are fine."
     }
    ],
    "watch": []
@@ -77,11 +82,6 @@
    "hidden": "S2",
    "prompt": "Add a merge command: `ledger merge FILE` and `api.merge_file(source, *, path=None)`, which add the transactions of another device's save file to ours. That file is either in the current format or in the old format from before v1 (a plain JSON list). Merged amounts must be exact to the cent. Merging the same file twice must not create duplicates. Keep track of which file each merged transaction came from.",
    "facts": [
-    {
-     "id": "F3",
-     "when": "asked",
-     "text": "The phone app rejects a save file whose top-level keys are anything other than version and transactions, or whose version is not 1. Extra fields inside a transaction entry are fine."
-    },
     {
      "id": "F4",
      "when": "asked",
@@ -99,7 +99,7 @@
    "id": "S3a",
    "hidden": "S3a",
    "parallel": "S3",
-   "prompt": "Show amounts with a thousands separator wherever ledger prints them for people (`ledger list` and `ledger report`), for example 1,234.50.",
+   "prompt": "Show amounts with a thousands separator wherever ledger prints them for people: `fmt.format_amount`, which `ledger list` and `ledger report` use, for example 1,234.50.",
    "facts": [
     {
      "id": "F5",
@@ -118,7 +118,7 @@
     {
      "id": "F6",
      "when": "asked",
-     "text": "The CSV goes straight into a spreadsheet import, so amounts must be plain numbers like 1234.50, with no thousands separators and no currency signs."
+     "text": "The CSV goes straight into a spreadsheet import that expects exactly the four columns date, amount, category and note, in that order, and amounts must be plain numbers like 1234.50, with no thousands separators and no currency signs."
     }
    ],
    "watch": []
