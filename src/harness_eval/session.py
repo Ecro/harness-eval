@@ -153,10 +153,11 @@ def run(
     watched: Sequence[str],
     known: Sequence[owner.Fact] = (),
     shim_dir: Path | None = None,
+    env: dict[str, str] | None = None,
 ) -> dict[str, Any]:
     log_dir, scratch = run_dir / "calls", run_dir / "scratch"
     shim_log = run_dir / "shim" / f"{session.id}.jsonl"
-    extra_env = arm.agent_env(run_dir) or None
+    extra_env = {**(env or {}), **arm.agent_env(run_dir)} or None
     if shim_dir is not None:
         shim_log.parent.mkdir(parents=True, exist_ok=True)
         extra_env = {

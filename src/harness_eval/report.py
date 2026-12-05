@@ -115,7 +115,7 @@ def replay_items(row: dict[str, Any]) -> dict[str, float | bool | None]:
     hidden = [
         v
         for k, cases in (row.get("grade") or {}).items()
-        if k != "regression"
+        if k != "regression" and k not in (row.get("unscored") or ())
         for t, v in cases.items()
         if not t.startswith("<")
     ]

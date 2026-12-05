@@ -40,3 +40,13 @@ def test_only_rows_keep_their_own_unit_when_tagged_with_a_task() -> None:
     row = {"status": "ok", "suite": "saga", "task": "saga", "only": ["S1"], "arm": "plain"}
     out = report.report([row], "plain")
     assert "saga[S1]" in out
+
+
+def test_unscored_hidden_groups_stay_out_of_g1() -> None:
+    from harness_eval.report import replay_items
+
+    row = {
+        "grade": {"core": {"a": "passed"}, "record": {"b": "failed"}},
+        "unscored": ["record"],
+    }
+    assert replay_items(row)["G1_hidden_pass"] == 1.0

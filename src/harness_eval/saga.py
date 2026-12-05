@@ -16,7 +16,7 @@ import time
 import tomllib
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, fields
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -58,6 +58,10 @@ class Fixture:
         "specs",  # a living spec is the documented place for decisions, like NOTES.md
         ".gitignore",
     )
+
+    # extra agent environment, e.g. a variable set in the owner's shell that a test trips on;
+    # "{run_dir}" in a value becomes the run's directory
+    agent_env: dict[str, str] = field(default_factory=dict)
 
     @property
     def e1_failed(self) -> re.Pattern[str]:
@@ -370,6 +374,7 @@ def run_sessions(
                 run_dir,
                 sim_rules=rules,
                 watched=fx.watched,
+                env={k: v.format(run_dir=run_dir) for k, v in fx.agent_env.items()},
                 known=() if s.owner_forgets else known,
                 shim_dir=shim_dir,
             )

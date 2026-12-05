@@ -41,3 +41,14 @@ def test_agent_turn_denies_tools_that_keep_the_process_alive(tmp_path, monkeypat
     agent.agent_turn("hi", None, "n", tmp_path, tmp_path / "log", agent.Options(out=tmp_path))
     i = seen["argv"].index("--disallowedTools")
     assert {"ScheduleWakeup", "CronCreate"} <= set(seen["argv"][i + 1].split(","))
+
+
+def test_replay_tasks_default_to_harness_maker_and_su_names_its_own_repo() -> None:
+    from harness_eval import replay
+
+    tasks = replay.tasks()
+    assert replay.setting(tasks["R4"], "repo") == replay.REPO_URL
+    su = tasks["SU"]
+    assert replay.setting(su, "repo").endswith("simonw/sqlite-utils")
+    assert replay.setting(su, "watched") == ("sqlite_utils", "tests")
+    assert set(su["unscored"]) <= set(su["hidden"])

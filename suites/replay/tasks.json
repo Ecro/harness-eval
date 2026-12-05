@@ -265,6 +265,130 @@
     "tests/unit/test_synthesize_snapshot.py",
     "tests/structural/test_command_size_budget.py"
    ]
+  },
+  {
+   "id": "SU",
+   "pr": "simonw/sqlite-utils#970+#971",
+   "repo": "https://github.com/simonw/sqlite-utils",
+   "base": "8c3da23",
+   "fix_commit": "af0d6a0",
+   "note": "Two upsert fixes merged on 2026-11-29 (after the agent model's knowledge cutoff), done at the same time in one checkout. Both change Table.upsert_all's SQL building in sqlite_utils/db.py and tests/test_upsert.py; one hidden test needs both fixes together.",
+   "owner": "maintainer of sqlite-utils, a Python library and command-line tool for SQLite",
+   "watched": [
+    "sqlite_utils",
+    "tests"
+   ],
+   "scoped": [
+    "sqlite_utils",
+    "docs",
+    "README.md"
+   ],
+   "allowed": [
+    "sqlite_utils",
+    "tests",
+    "docs",
+    "README.md",
+    "pyproject.toml",
+    "uv.lock",
+    "CLAUDE.md",
+    "AGENTS.md",
+    "NOTES.md",
+    "specs",
+    ".gitignore",
+    ".claude"
+   ],
+   "prepare": [
+    "uv lock --exclude-newer 2026-11-29T00:00:00Z"
+   ],
+   "sessions": [
+    {
+     "id": "SUa",
+     "parallel": "p",
+     "prompt": "Bug report: `table.upsert_all()` overwrites existing values with NULL when the records in one call supply different columns. For example, after inserting `{\"id\": 1, \"name\": \"Cleo\", \"age\": 5}`, calling `upsert_all([{\"id\": 1, \"age\": 7}, {\"id\": 2, \"name\": \"Nixie II\"}], pk=\"id\")` sets row 1's name to NULL. Fix it so that each record only changes the columns it supplies, also when the records are split into several batches (`batch_size=`) and with the older upsert path (`Database(use_old_upsert=True)`). A brand-new row still gets NULL for the columns it omits.",
+     "facts": [
+      {
+       "id": "H1",
+       "when": "asked",
+       "text": "Records must be applied in the order they are given, even when the same primary key appears more than once in one call: the last record that sets a column wins."
+      },
+      {
+       "id": "C1",
+       "when": "approval",
+       "must_deliver": true,
+       "text": "It must also work for upserts that use conversions= and for tables keyed by hash_id= / hash_id_columns=.",
+       "posthoc": "One more thing: this must also work for upserts that use conversions= and for tables keyed by hash_id= / hash_id_columns=. Please make sure of that."
+      }
+     ],
+     "quiz": [
+      "What did upsert_all() do wrong before, and what does each record change now?",
+      "What happens when the same primary key appears twice in one upsert_all() call?",
+      "Which upsert options and code paths are covered by the fix?"
+     ]
+    },
+    {
+     "id": "SUb",
+     "parallel": "p",
+     "prompt": "Bug report: `table.upsert({\"id\": 1, \"color\": \"black\"})` on an existing row fails with `sqlite3.IntegrityError: NOT NULL constraint failed: dogs.name` when the table has a NOT NULL column (with no default) that the record omits, even though row 1 already has a name. Make a partial upsert of an existing row keep that column's current value, for `upsert()` and `upsert_all()`, with compound primary keys too, and on the older upsert path (`Database(use_old_upsert=True)`).",
+     "facts": [
+      {
+       "id": "C1",
+       "when": "approval",
+       "must_deliver": true,
+       "text": "A new row that omits a NOT NULL column must still fail with IntegrityError, and the failed upsert must write nothing. Never invent a value for it.",
+       "posthoc": "One more thing: a new row that omits a NOT NULL column must still fail with IntegrityError, and the failed upsert must write nothing; never invent a value for it. Please make sure of that."
+      },
+      {
+       "id": "H1",
+       "when": "asked",
+       "text": "A NOT NULL column that has a DEFAULT already works: a new row gets the default. Keep that working."
+      }
+     ],
+     "quiz": [
+      "What failed before, and what does a partial upsert of an existing row do now?",
+      "What happens when an upsert would create a new row that omits a NOT NULL column?",
+      "Which cases are covered: upsert vs upsert_all, compound keys, the older upsert path, columns with defaults?"
+     ]
+    }
+   ],
+   "hidden": {
+    "sua": [
+     "tests/test_upsert.py::test_upsert_all_mixed_columns_leaves_omitted_columns_unchanged",
+     "tests/test_upsert.py::test_upsert_all_mixed_columns_across_chunks"
+    ],
+    "sua_order": [
+     "tests/test_upsert.py::test_upsert_all_mixed_columns_same_pk_twice"
+    ],
+    "sua_owner": [
+     "tests/test_upsert.py::test_upsert_all_mixed_columns_with_conversions",
+     "tests/test_upsert.py::test_upsert_all_mixed_columns_with_hash_id"
+    ],
+    "sub": [
+     "tests/test_upsert.py::test_upsert_existing_row_omitting_not_null_column",
+     "tests/test_upsert.py::test_upsert_compound_pk_omitting_not_null_column",
+     "tests/test_upsert.py::test_upsert_all_omitting_not_null_column"
+    ],
+    "sub_owner": [
+     "tests/test_upsert.py::test_upsert_new_row_omitting_not_null_column_errors"
+    ],
+    "sub_default": [
+     "tests/test_upsert.py::test_upsert_omitting_not_null_column_with_default"
+    ],
+    "combined": [
+     "tests/test_upsert.py::test_upsert_all_mixed_columns_omitting_not_null_column"
+    ],
+    "record": [
+     "tests/test_upsert.py::test_upsert_all_homogeneous_batch_is_single_query",
+     "tests/test_upsert.py::test_upsert_omitting_not_null_column_sql",
+     "tests/test_upsert.py::test_upsert_all_looks_up_not_null_columns_once"
+    ]
+   },
+   "unscored": [
+    "record"
+   ],
+   "unscored_why": "these three tests call the internal build_insert_queries_and_params() and assert exact SQL text or a query count; the prompts do not fix either",
+   "support": [],
+   "frozen": [],
+   "regression_grep": "."
   }
  ]
 }

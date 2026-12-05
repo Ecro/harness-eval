@@ -60,3 +60,15 @@ def test_e1_marks_follow_the_fixture_test_name() -> None:
     fx = saga.Fixture(e1_test="test_month_of")
     assert fx.e1_failed.search("FAILED tests/test_x.py::test_month_of - assert")
     assert not fx.e1_failed.search("FAILED tests/test_x.py::test_format_due")
+
+
+def test_ledger_fixture_loads_and_its_reference_passes_every_hidden_set() -> None:
+    from pathlib import Path
+
+    root = Path(saga.__file__).resolve().parents[2] / "suites" / "ledger"
+    fx = saga.fixture(root)
+    assert fx.package == "ledger" and "LEDGER_FILE" in fx.agent_env
+    sessions, quiz = saga.load(root)
+    assert [s.id for s in sessions][:2] == ["S1", "S2"] and len(quiz) == 5
+    for name in ("S1", "S2", "S3a", "S3b", "S4", "S5", "S6"):
+        assert set(saga.grade_hidden(root / "reference", name, root).values()) == {"passed"}
