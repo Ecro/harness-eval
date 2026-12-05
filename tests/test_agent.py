@@ -69,3 +69,21 @@ def test_code_in_a_claude_code_worktree_counts_as_a_change(tmp_path: Path) -> No
     assert not changes.changed()
     (wt / "a.py").write_text("x = 2\n")
     assert changes.changed()
+
+
+def test_a_session_ignores_a_parallel_sessions_worktree(tmp_path: Path) -> None:
+    from harness_eval.session import Changes
+
+    (tmp_path / "pkg").mkdir()
+    (tmp_path / "pkg" / "a.py").write_text("x = 1\n")
+    mine = Changes(tmp_path, ["pkg"], own="SUb")
+    other = tmp_path / ".claude" / "worktrees" / "SUa" / "pkg"
+    other.mkdir(parents=True)
+    (other / "a.py").write_text("x = 2\n")
+    assert not mine.changed()
+    own = tmp_path / ".claude" / "worktrees" / "SUb" / "pkg"
+    own.mkdir(parents=True)
+    (own / "a.py").write_text("x = 1\n")
+    assert not mine.changed(), "a fresh checkout of the same files is not a change"
+    (own / "a.py").write_text("x = 3\n")
+    assert mine.changed()
