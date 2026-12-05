@@ -30,7 +30,10 @@
    "AGENTS.md",
    "NOTES.md",
    "specs",
-   ".gitignore"
+   ".gitignore",
+   ".claude",
+   "work-docs",
+   ".omc"
   ],
   "agent_env": {
    "LEDGER_FILE": "{run_dir}/owner-ledger.json"

@@ -295,7 +295,9 @@
     "NOTES.md",
     "specs",
     ".gitignore",
-    ".claude"
+    ".claude",
+    "work-docs",
+    ".omc"
    ],
    "prepare": [
     "uv lock --exclude-newer 2026-11-29T00:00:00Z"

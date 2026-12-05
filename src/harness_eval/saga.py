@@ -57,6 +57,10 @@ class Fixture:
         "NOTES.md",
         "specs",  # a living spec is the documented place for decisions, like NOTES.md
         ".gitignore",
+        # a harness's own records (hm: .claude memory, work-docs; OMC: .omc) are not scope creep
+        ".claude",
+        "work-docs",
+        ".omc",
     )
 
     # extra agent environment, e.g. a variable set in the owner's shell that a test trips on;
