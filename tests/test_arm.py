@@ -79,11 +79,15 @@ def test_own_home_links_tools_but_keeps_the_operator_config(tmp_path, monkeypatc
     operator = tmp_path / "operator"
     (operator / ".local").mkdir(parents=True)
     monkeypatch.setenv("HOME", str(operator))
+    (operator / ".claude").mkdir()
     monkeypatch.delenv("CLAUDE_CONFIG_DIR", raising=False)
     env = Arm(name="a", own_home=True).agent_env(tmp_path / "run")
     home = tmp_path / "run" / "home"
-    assert env == {"HOME": str(home), "CLAUDE_CONFIG_DIR": str(operator / ".claude")}
+    assert env == {"HOME": str(home)}
     assert (home / ".local").resolve() == (operator / ".local").resolve()
+    assert (home / ".claude").resolve() == (operator / ".claude").resolve()
+    monkeypatch.setenv("CLAUDE_CONFIG_DIR", "/cfg")
+    assert Arm(name="a", own_home=True).agent_env(tmp_path / "run2")["CLAUDE_CONFIG_DIR"] == "/cfg"
     assert Arm(name="a").agent_env(tmp_path / "run") == {}
 
 
@@ -100,3 +104,10 @@ def test_shipped_bench_arms_load() -> None:
     disc = load("discipline-lean")
     text = disc.files["CLAUDE.md"].read_text("utf-8")
     assert "hook" not in text and "git land" not in text and "whole test suite once" in text
+
+
+def test_a_failing_setup_says_why(tmp_path) -> None:
+    import pytest
+
+    with pytest.raises(RuntimeError, match="no-such-file"):
+        Arm(name="a", setup=("ls no-such-file",)).install(tmp_path)

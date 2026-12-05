@@ -90,14 +90,18 @@ def run(args: argparse.Namespace) -> int:
     done = {
         (r.get("task", "saga"), r["arm"], r["arm_fingerprint"], r["rep"])
         for r in rows
-        if r.get("status") == "ok" and r.get("only", []) == list(only)
+        if r.get("status") == "ok"
+        and r.get("only", []) == list(only)
+        and r.get("suite_hash") == base["suite_hash"]  # a changed or other fixture is not done
     }
     spent = [math.fsum(spend(r) for r in rows)]
     all_tasks = replay.tasks() if args.suite == "replay" else {}
     templates: dict[tuple[str, str], Path] = {}
     for unit in units:
         for a in arms:
-            dest = opts.out / "templates" / f"{unit}-{a.name}-{a.fingerprint()}"
+            dest = (
+                opts.out / "templates" / f"{unit}-{base['suite_hash']}-{a.name}-{a.fingerprint()}"
+            )
             if not dest.exists():
                 if args.suite == "saga":
                     saga.build_template(dest, a, saga_root)

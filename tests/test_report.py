@@ -32,3 +32,11 @@ def test_numbers_within_rerun_spread_are_indistinguishable() -> None:
 def test_slope() -> None:
     assert _slope([1, 2, 3]) == 1.0
     assert _slope([5]) is None
+
+
+def test_only_rows_keep_their_own_unit_when_tagged_with_a_task() -> None:
+    from harness_eval import report
+
+    row = {"status": "ok", "suite": "saga", "task": "saga", "only": ["S1"], "arm": "plain"}
+    out = report.report([row], "plain")
+    assert "saga[S1]" in out

@@ -184,7 +184,7 @@ def report(rows: list[dict[str, Any]], reference: str, rules_path: Path = RULES)
     for row in rows:
         if row.get("status") != "ok":
             continue
-        unit = row.get("task") or "saga" + (
+        unit = (row.get("task") or "saga") + (
             "[" + ",".join(row["only"]) + "]" if row.get("only") else ""
         )
         get = replay_items if row.get("suite") == "replay" else items

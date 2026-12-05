@@ -14,7 +14,7 @@ from pathlib import Path
 
 ARMS_DIR = Path(__file__).resolve().parents[2] / "arms"
 # operator HOME entries an own-home run links to; the harness's own state (~/.omc) stays out
-HOME_LINKS = (".cache", ".local", ".npm", ".bun", ".cargo", ".rustup", ".nix-profile")
+HOME_LINKS = (".config", ".cache", ".local", ".npm", ".bun", ".cargo", ".rustup", ".nix-profile")
 
 
 @dataclass(frozen=True)
@@ -68,14 +68,20 @@ class Arm:
         for key, value in self.git_config:
             subprocess.run(["git", "config", key, value], cwd=work, check=True, timeout=30)
         for command in self.setup:
-            subprocess.run(
+            proc = subprocess.run(
                 shlex.split(command),
                 cwd=work,
                 stdin=subprocess.DEVNULL,
                 capture_output=True,
-                check=True,
+                text=True,
+                check=False,
                 timeout=600,
             )
+            if proc.returncode != 0:
+                raise RuntimeError(
+                    f"arm {self.name} setup failed ({proc.returncode}): {command}\n"
+                    f"{proc.stdout[-2000:]}{proc.stderr[-2000:]}"
+                )
 
     def agent_args(self) -> list[str]:
         return ["--plugin-dir", str(self.plugin_dir)] if self.plugin_dir else []
@@ -89,12 +95,14 @@ class Arm:
         operator = Path.home()
         home = run_dir / "home"
         home.mkdir(parents=True, exist_ok=True)
-        for name in (".gitconfig", *HOME_LINKS):
+        config = os.environ.get("CLAUDE_CONFIG_DIR")
+        # without a config dir of the operator's, Claude Code reads ~/.claude and ~/.claude.json
+        own = () if config else (".claude", ".claude.json")
+        for name in (".gitconfig", *HOME_LINKS, *own):
             link = home / name
             if (operator / name).exists() and not (link.exists() or link.is_symlink()):
                 link.symlink_to(operator / name)
-        config = os.environ.get("CLAUDE_CONFIG_DIR") or str(operator / ".claude")
-        return {"HOME": str(home), "CLAUDE_CONFIG_DIR": config}
+        return {"HOME": str(home), **({"CLAUDE_CONFIG_DIR": config} if config else {})}
 
     def fingerprint(self) -> str:
         digest = hashlib.sha256(self.prompt_suffix.encode() + (b"\0wt" if self.worktree else b""))
