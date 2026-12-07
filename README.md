@@ -136,8 +136,9 @@ An arm is one `arms/<name>/arm.toml`:
 | `worktree` | each session runs under `claude --worktree <session id>` |
 
 Shipped arms: `plain`, `discipline`, `discipline3`, `discipline-lean`, `hook`, `hook-land`, `lean`,
-`lean-spec`, `lean-wt`, `hm`, `omc`. Each file's header comment says what the arm is and which version
-it pins.
+`lean-spec`, `lean-wt`, `hm`, `omc`, and the self-prune arms `lean-wt-main`,
+`lean-wt-o55-tests` and `lean-wt-o55-noreview` ([results](results/2026-12-07-self-prune-opus-5-5/README.md)). Each file's
+header comment says what the arm is and which version it pins.
 
 To add a harness, write its `arm.toml` and run it next to `plain` and the arm you want to beat. For
 pruning on a new model, `harness_eval.arm.ablate()` drops one prompt line or one file from an arm. A

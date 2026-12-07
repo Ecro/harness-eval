@@ -1,0 +1,3 @@
+# Self-prune candidate 3 (claude-opus-5-5): lean main with the tests bullet reduced to 'Write tests, and fix what they find.' (the subagent review dropped).
+git = "https://github.com/Ecro/lean-harness@fd59661935aeb780425a3d788a47409ebd24954c"
+worktree = true
