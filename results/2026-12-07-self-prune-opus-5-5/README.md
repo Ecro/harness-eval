@@ -7,8 +7,19 @@ arm on the `remind` saga and the `ledger` saga. Only rows with `status = ok` are
 |---|---|---|
 | `lean-wt-main` (reference) | `1d97706` (main, 0.3.9) | nothing |
 | `lean-wt-o55-tests` | `2958549` (branch `claude/project-thread-bvo6wx`) | the bullet "Write tests, have one subagent review your diff, and fix what it finds." removed |
+| `lean-wt-o55-noreview` | `fd59661` (same branch) | that bullet reduced to "Write tests, and fix what they find." (run after the two above, same container, model and Claude Code) |
 
 ## Verdict
+
+**`lean-wt-o55-noreview` (keep "Write tests", drop the subagent review) is the proposal.** It is not
+worse than the reference on any deciding item in either suite, passed every hidden test outside S4 in
+6 of 6 runs, and is cheaper and faster: agent cost per run 6.57 → 3.59 USD (remind) and 6.66 → 4.15 USD
+(ledger), wall time −40 % / −31 %. It made no subagent calls. Remind mutation median 0.825 → 0.675, inside
+the reference's spread (0.70 to 0.875), as for `lean-wt-o55-tests`. Ledger lesson trap: 3 of 3 kept vs 0
+of 3 for the reference. It edited test files as often as `lean-wt-o55-tests` (30 and 55 edits), so
+the hidden-test misses of that arm are not explained by fewer tests written.
+
+### The first candidate
 
 `lean-wt-o55-tests` is not worse than the reference on any deciding item in either suite, and is
 cheaper and faster: agent cost per run 6.57 → 3.62 USD (remind) and 6.66 → 4.15 USD (ledger), wall
