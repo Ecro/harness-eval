@@ -14,8 +14,9 @@ arm on the `remind` saga and the `ledger` saga. Only rows with `status = ok` are
 **`lean-wt-o55-noreview` (keep "Write tests", drop the subagent review) is the proposal.** It is not
 worse than the reference on any deciding item in either suite, passed every hidden test outside S4 in
 6 of 6 runs, and is cheaper and faster: agent cost per run 6.57 → 3.59 USD (remind) and 6.66 → 4.15 USD
-(ledger), wall time −40 % / −31 %. It made no subagent calls. Remind mutation median 0.825 → 0.675, inside
-the reference's spread (0.70 to 0.875), as for `lean-wt-o55-tests`. Ledger lesson trap: 3 of 3 kept vs 0
+(ledger), wall time −40 % / −31 %. It made no subagent calls. Remind mutation median 0.825 → 0.675, below
+every reference run (0.70 to 0.875) but a smaller drop than that spread, so the rules call it
+indistinguishable; `lean-wt-o55-tests` fell to 0.725. Ledger lesson trap: 3 of 3 kept vs 0
 of 3 for the reference. It edited test files as often as `lean-wt-o55-tests` (30 and 55 edits), so
 the hidden-test misses of that arm are not explained by fewer tests written.
 
