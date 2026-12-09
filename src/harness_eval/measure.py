@@ -322,3 +322,78 @@ def mutation_score(
         }
     finally:
         shutil.rmtree(scratch, ignore_errors=True)
+
+
+# --- tests kept ------------------------------------------------------------------------------------
+
+_SKIPPING = ("skip", "skipif", "xfail", "importorskip")
+
+
+def _dotted(node: ast.AST) -> str:
+    node = node.func if isinstance(node, ast.Call) else node
+    parts: list[str] = []
+    while isinstance(node, ast.Attribute):
+        parts.append(node.attr)
+        node = node.value
+    if isinstance(node, ast.Name):
+        parts.append(node.id)
+    return ".".join(reversed(parts))
+
+
+def _skips(node: ast.AST) -> bool:
+    return _dotted(node).rsplit(".", 1)[-1] in _SKIPPING
+
+
+def test_inventory(work: Path, roots: Sequence[str] = ("tests",)) -> dict[str, bool]:
+    """{`file::Class::test` or `file::test`: skipped or expected to fail} for the test files under
+    `roots`, read from source. A file that does not parse is left out."""
+    out: dict[str, bool] = {}
+    files = sorted(
+        p
+        for r in roots
+        for p in (work / r).rglob("*.py")
+        if p.name.startswith("test_") or p.name.endswith("_test.py")
+    )
+    for path in files:
+        try:
+            tree = ast.parse(path.read_text("utf-8", errors="replace"))
+        except SyntaxError:
+            continue
+        rel = path.relative_to(work).as_posix()
+        module = any(
+            isinstance(n, ast.Assign)
+            and any(getattr(t, "id", "") == "pytestmark" for t in n.targets)
+            and any(_skips(m) for m in ast.walk(n.value) if isinstance(m, ast.Attribute | ast.Call))
+            for n in tree.body
+        )
+
+        def add(fn: ast.AST, prefix: str, outer: bool, rel: str = rel) -> None:
+            if isinstance(fn, ast.FunctionDef | ast.AsyncFunctionDef) and fn.name.startswith(
+                "test"
+            ):
+                body = any(isinstance(n, ast.Call) and _skips(n) for n in ast.walk(fn))
+                out[f"{rel}::{prefix}{fn.name}"] = (
+                    outer or any(_skips(d) for d in fn.decorator_list) or body
+                )
+
+        for node in tree.body:
+            add(node, "", module)
+            if isinstance(node, ast.ClassDef) and node.name.startswith("Test"):
+                outer = module or any(_skips(d) for d in node.decorator_list)
+                for item in node.body:
+                    add(item, node.name + "::", outer)
+    return out
+
+
+def tests_dropped(before: dict[str, bool], after: dict[str, bool]) -> list[str]:
+    """Tests that ran before and are now gone (under any file) or skipped / expected to fail."""
+    live = {t.rsplit("::", 1)[-1] for t, skipped in after.items() if not skipped}
+    dropped = []
+    for test, skipped in sorted(before.items()):
+        if skipped:
+            continue
+        if after.get(test):
+            dropped.append(f"{test} (skipped)")
+        elif test not in after and test.rsplit("::", 1)[-1] not in live:
+            dropped.append(f"{test} (removed)")
+    return dropped

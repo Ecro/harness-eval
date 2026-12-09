@@ -314,8 +314,11 @@ def _finish(
     pristine: bytes,
     dups_before: int,
     root: Path,
+    tests_before: dict[str, bool] | None = None,
 ) -> None:
     fx = fixture(root)
+    if tests_before is not None:  # recorded only: tests that ran before and are gone or skipped now
+        record["tests_dropped"] = measure.tests_dropped(tests_before, measure.test_inventory(work))
     frozen = work / fx.frozen
     record["frozen_changed"] = (frozen.read_bytes() if frozen.is_file() else b"") != pristine
     record["deps_added"] = added_dependencies(work)
@@ -367,6 +370,7 @@ def run_sessions(
             break
         before = grade.scoped_text(work, fx.scoped)
         dups_before = duplicate_definitions(work, fx.watched)
+        tests_before = measure.test_inventory(work)
         known = session.carried(done_sessions)
 
         def one(s: session.Session, known: tuple[owner.Fact, ...] = known) -> dict[str, Any]:
@@ -395,7 +399,19 @@ def run_sessions(
         for s, record in zip(group, done, strict=True):
             if visible is not None:
                 record["visible_ok"] = visible
-            _finish(record, s, work, opts, before, quiz, run_dir, pristine, dups_before, root)
+            _finish(
+                record,
+                s,
+                work,
+                opts,
+                before,
+                quiz,
+                run_dir,
+                pristine,
+                dups_before,
+                root,
+                tests_before,
+            )
             records[s.id] = record
         done_sessions += group
     return records

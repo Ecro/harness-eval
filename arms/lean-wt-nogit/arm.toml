@@ -1,0 +1,9 @@
+# HR-042 candidate: lean 0.3.10 with Claude Code's built-in commit/PR instructions and git status
+# snapshot turned off (`includeGitInstructions: false` in the project's .claude/settings.json), since
+# they say "commit only when the user asks" and "branch first", against lean's rules.
+git = "https://github.com/Ecro/lean-harness@a7ef8748af8e884e85d5583f78fd40e67ed1bcd9"
+worktree = true
+setup = [
+  "mkdir -p .claude",
+  '''python3 -c 'import json; json.dump({"includeGitInstructions": False}, open(".claude/settings.json", "w"))' ''',
+]

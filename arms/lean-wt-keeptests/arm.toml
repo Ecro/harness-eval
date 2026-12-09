@@ -1,0 +1,4 @@
+# HR-041 candidate: lean 0.3.10 plus a commit-msg hook that blocks a commit removing or skipping a
+# test HEAD had, unless its message names it on a Removes-test: line. Rules block unchanged.
+git = "https://github.com/Ecro/lean-harness@ffd585746c36b5577fc3c66b4aba46041e10c87a"
+worktree = true
