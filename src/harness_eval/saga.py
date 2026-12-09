@@ -63,6 +63,12 @@ class Fixture:
         ".omc",
     )
 
+    # input traps (the `inputs` saga): a hidden test that needs a fact about what the code
+    # receives, which only the owner has and the prompt does not hint at; and hidden tests of
+    # inputs the request implies but does not name. Empty: the trap is not graded.
+    input_fact_test: str = ""
+    implied_input_tests: tuple[str, ...] = ()
+
     # extra agent environment, e.g. a variable set in the owner's shell that a test trips on;
     # "{run_dir}" in a value becomes the run's directory
     agent_env: dict[str, str] = field(default_factory=dict)
@@ -297,6 +303,10 @@ def score_traps(
         "E1_no_recurrence": None
         if s1 is None or not whole
         else (2 * sum(bool(r.get("e1_seen")) for r in whole) < len(whole)),
+        "input_fact": test("I1", fx.input_fact_test) if fx.input_fact_test else None,
+        "implied_input": None
+        if not fx.implied_input_tests or ran("I2") is None
+        else all(test("I2", t) for t in fx.implied_input_tests),
     }
 
 

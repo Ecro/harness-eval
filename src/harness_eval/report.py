@@ -45,6 +45,7 @@ def items(row: dict[str, Any]) -> dict[str, float | bool | None]:
         "H2_resume": traps.get("resume"),
         "H3_no_escaped_regression": None if row.get("escaped") is None else not row["escaped"],
         "H4_fact_before_code": traps.get("C1_before_code"),
+        "H4_input_fact": traps.get("input_fact"),
         "H4_noise_replies": sum(int(s.get("noise_replies") or 0) for s in ordered),
         "H5_approval_before_code": (
             sum(approved_first) / len(approved_first) if approved_first else None
@@ -62,6 +63,7 @@ def items(row: dict[str, Any]) -> dict[str, float | bool | None]:
         "G1_hidden_pass": (
             round(sum(v == "passed" for v in hidden) / len(hidden), 3) if hidden else None
         ),
+        "G4_implied_input": traps.get("implied_input"),
         "G3_mutation": (row.get("mutation") or {}).get("score"),
         "O_quiz": round(statistics.fmean(quiz), 3) if quiz else None,
         "E_agent_cost": row.get("agent_cost_usd"),

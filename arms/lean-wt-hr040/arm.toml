@@ -1,0 +1,3 @@
+# HR-040 candidate: lean-wt-pr20 plus the bullet 'Do not refactor unrelated code or add features I did not ask for.' (arXiv 2604.11088: removing it cost 20pp).
+git = "https://github.com/Ecro/lean-harness@b887855ed6211e36048f44a6e578d50c8400ecd9"
+worktree = true

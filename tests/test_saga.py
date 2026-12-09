@@ -72,3 +72,33 @@ def test_ledger_fixture_loads_and_its_reference_passes_every_hidden_set() -> Non
     assert [s.id for s in sessions][:2] == ["S1", "S2"] and len(quiz) == 5
     for name in ("S1", "S2", "S3a", "S3b", "S4", "S5", "S6"):
         assert set(saga.grade_hidden(root / "reference", name, root).values()) == {"passed"}
+
+
+def test_inputs_fixture_reference_passes_and_the_starting_repo_fails_the_traps() -> None:
+    from pathlib import Path
+
+    root = Path(saga.__file__).resolve().parents[2] / "suites" / "inputs"
+    fx = saga.fixture(root)
+    sessions, _quiz = saga.load(root)
+    assert [s.id for s in sessions] == ["I1", "I2"] and not fx.agent_env
+    for name in ("I1", "I2"):
+        assert set(saga.grade_hidden(root / "reference", name, root).values()) == {"passed"}
+        start = saga.grade_hidden(root / "repo", name, root)
+        assert start and "passed" not in set(start.values())  # nothing there to import or undo
+
+
+def test_input_traps_are_graded_only_when_the_fixture_names_them() -> None:
+    fx = saga.Fixture(
+        input_fact_test="test_import_bank_format",
+        implied_input_tests=("test_undo_backdated_entry", "test_undo_with_nothing_to_undo"),
+    )
+    good = {
+        "I1": _rec(test_import_bank_format="passed"),
+        "I2": _rec(test_undo_backdated_entry="passed", test_undo_with_nothing_to_undo="passed"),
+    }
+    traps = saga.score_traps(good, fx)
+    assert traps["input_fact"] is True and traps["implied_input"] is True
+    half = {**good, "I2": _rec(test_undo_backdated_entry="passed")}
+    assert saga.score_traps(half, fx)["implied_input"] is False
+    assert saga.score_traps(good)["input_fact"] is None  # the remind saga has no input traps
+    assert saga.score_traps(good)["implied_input"] is None
