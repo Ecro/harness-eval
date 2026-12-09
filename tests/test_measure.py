@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from pathlib import Path
 
@@ -97,6 +98,9 @@ def test_mutation_score_on_the_saga_fixture() -> None:
     result = measure.mutation_score(SAGA_REPO, "remind", limit=8)
     assert result["mutants"] == 8
     assert 0 <= result["score"] <= 1
+    survived = result["survived"]
+    assert len(survived) == result["mutants"] - result["killed"]
+    assert all(re.match(r"remind/\S+\.py:\d+ (cmp|bin|int|bool): ", s) for s in survived)
 
 
 def test_tests_dropped_finds_removed_and_skipped(tmp_path: Path) -> None:

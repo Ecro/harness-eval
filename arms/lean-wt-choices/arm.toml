@@ -1,0 +1,4 @@
+# Candidate (lean-harness PR #19): the summary names every choice the owner did not state.
+# Compare with lean-wt-010 (0.3.10 as released); read quiz question 4 and owner read chars.
+git = "https://github.com/Ecro/lean-harness@b27354981be48ae0b43401c95324f1a713ef70fd"
+worktree = true
