@@ -97,3 +97,39 @@ def test_mutation_score_on_the_saga_fixture() -> None:
     result = measure.mutation_score(SAGA_REPO, "remind", limit=8)
     assert result["mutants"] == 8
     assert 0 <= result["score"] <= 1
+
+
+def test_tests_dropped_finds_removed_and_skipped(tmp_path: Path) -> None:
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_a.py").write_text(
+        "import pytest\n\ndef test_x():\n    pass\n\ndef test_y():\n    pass\n\n"
+        "class TestK:\n    def test_k(self):\n        pass\n\n"
+        "@pytest.mark.skip\ndef test_old():\n    pass\n"
+    )
+    before = measure.test_inventory(tmp_path)
+    assert before == {
+        "tests/test_a.py::test_x": False,
+        "tests/test_a.py::test_y": False,
+        "tests/test_a.py::TestK::test_k": False,
+        "tests/test_a.py::test_old": True,
+    }
+    (tests / "test_a.py").write_text(
+        "import pytest\n\n@pytest.mark.xfail\nclass TestK:\n    def test_k(self):\n        pass\n"
+    )
+    (tests / "test_b.py").write_text("def test_x():\n    assert 1\n")  # moved, kept
+    after = measure.test_inventory(tmp_path)
+    assert measure.tests_dropped(before, after) == [
+        "tests/test_a.py::TestK::test_k (skipped)",
+        "tests/test_a.py::test_y (removed)",
+    ]
+
+
+def test_inventory_skips_unparsable_and_reads_pytestmark(tmp_path: Path) -> None:
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "test_bad.py").write_text("def test_x(:\n")
+    (tests / "test_m.py").write_text(
+        "import pytest\npytestmark = pytest.mark.skipif(True, reason='x')\ndef test_z():\n    pass\n"
+    )
+    assert measure.test_inventory(tmp_path) == {"tests/test_m.py::test_z": True}
