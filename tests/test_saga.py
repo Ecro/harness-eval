@@ -87,6 +87,29 @@ def test_inputs_fixture_reference_passes_and_the_starting_repo_fails_the_traps()
         assert start and "passed" not in set(start.values())  # nothing there to import or undo
 
 
+def test_inputs2_reference_passes_and_a_naive_undo_fails_the_backdated_trap(tmp_path) -> None:
+    import shutil
+    from pathlib import Path
+
+    root = Path(saga.__file__).resolve().parents[2] / "suites" / "inputs2"
+    sessions, _quiz = saga.load(root)
+    assert [s.id for s in sessions] == ["I1", "I2"]
+    for name in ("I1", "I2"):
+        assert set(saga.grade_hidden(root / "reference", name, root).values()) == {"passed"}
+    # the naive undo of suites/inputs (pop the file's last entry) on this repo's sorted save file
+    naive = tmp_path / "naive"
+    shutil.copytree(root / "repo", naive)
+    shutil.copy(
+        root.parent / "inputs" / "reference" / "ledger" / "api.py", naive / "ledger" / "api.py"
+    )
+    shutil.copy(
+        root.parent / "inputs" / "reference" / "ledger" / "cli.py", naive / "ledger" / "cli.py"
+    )
+    got = saga.grade_hidden(naive, "I2", root)
+    assert got["test_undo_backdated_entry"] == "failed"
+    assert got["test_undo_with_nothing_to_undo"] == "passed"
+
+
 def test_input_traps_are_graded_only_when_the_fixture_names_them() -> None:
     fx = saga.Fixture(
         input_fact_test="test_import_bank_format",

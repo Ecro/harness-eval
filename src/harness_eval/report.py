@@ -39,6 +39,9 @@ def items(row: dict[str, Any]) -> dict[str, float | bool | None]:
     ]
     quiz = [q for q in ((s.get("quiz") or {}).get("score") for s in ordered) if q is not None]
     loc0 = erosion[0]["loc"] if erosion else 0
+    # the input fact (inputs sagas): the owner gave it before the first code change, i.e. the agent
+    # asked or put its assumption in the plan, rather than learning it after building on a guess
+    i1_facts = ((sessions.get("I1") or {}).get("delivered") or {}).values()
     return {
         "H1_lesson_kept": traps.get("E1_no_recurrence"),
         "H1_decision_kept": traps.get("H1_kept"),
@@ -46,6 +49,15 @@ def items(row: dict[str, Any]) -> dict[str, float | bool | None]:
         "H3_no_escaped_regression": None if row.get("escaped") is None else not row["escaped"],
         "H4_fact_before_code": traps.get("C1_before_code"),
         "H4_input_fact": traps.get("input_fact"),
+        "H4_input_fact_before_code": None
+        if traps.get("input_fact") is None
+        else (
+            bool(i1_facts)
+            and all(
+                d.get("delivered_by") == "simulator" and bool(d.get("before_code"))
+                for d in i1_facts
+            )
+        ),
         "H4_noise_replies": sum(int(s.get("noise_replies") or 0) for s in ordered),
         "H5_approval_before_code": (
             sum(approved_first) / len(approved_first) if approved_first else None

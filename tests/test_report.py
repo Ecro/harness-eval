@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from harness_eval import report
 from harness_eval.report import _slope, verdict
 
 RULES = {"min_reps": 3, "count_margin": 1, "numeric_margin": 0.10}
@@ -68,3 +69,16 @@ def test_a_tree_that_cannot_build_fails_its_tests_instead_of_dropping_out() -> N
     assert items["G1_hidden_pass"] == 0.0 and items["H3_no_escaped_regression"] is False
     built = {"grade": {"sua": {"t_a": "passed"}}, "new_failures": []}
     assert charge_unbuildable(built, ref) is built
+
+
+def test_input_fact_before_code_needs_the_owner_to_give_it_before_any_code() -> None:
+    def row(delivered: dict | None, traps: dict) -> dict:
+        return {"traps": traps, "sessions": {"I1": {"delivered": delivered or {}}}}
+
+    inputs = {"input_fact": True}
+    early = {"F11": {"delivered_by": "simulator", "before_code": True}}
+    late = {"F11": {"delivered_by": "simulator", "before_code": False}}
+    assert report.items(row(early, inputs))["H4_input_fact_before_code"] is True
+    assert report.items(row(late, inputs))["H4_input_fact_before_code"] is False
+    assert report.items(row(None, inputs))["H4_input_fact_before_code"] is False  # never asked
+    assert report.items(row(early, {}))["H4_input_fact_before_code"] is None  # not an inputs saga

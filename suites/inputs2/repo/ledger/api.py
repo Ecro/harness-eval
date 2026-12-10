@@ -1,0 +1,58 @@
+"""The public Python API. Every function takes an optional save-file path (default: config)."""
+
+from __future__ import annotations
+
+import uuid
+from collections import defaultdict
+from datetime import date
+from pathlib import Path
+
+from ledger import config, money, store
+from ledger.model import Transaction
+
+
+def _path(path: Path | None) -> Path:
+    return path if path is not None else config.save_file()
+
+
+def parse_date(text: str) -> date:
+    """'YYYY-MM-DD'."""
+    return date.fromisoformat(text)
+
+
+def add(
+    amount: str,
+    category: str,
+    *,
+    on: date | None = None,
+    note: str = "",
+    path: Path | None = None,
+) -> Transaction:
+    if not category.strip():
+        raise ValueError("category is empty")
+    target = _path(path)
+    transactions = store.load(target)
+    t = Transaction(
+        id=uuid.uuid4().hex[:8],
+        on=on or date.today(),
+        amount=money.parse_amount(amount),
+        category=category.strip().lower(),
+        note=note.strip(),
+    )
+    transactions.append(t)
+    store.save(target, transactions)
+    return t
+
+
+def transactions(month: str | None = None, *, path: Path | None = None) -> list[Transaction]:
+    """Oldest first; `month` is 'YYYY-MM'."""
+    found = [t for t in store.load(_path(path)) if month is None or t.on.isoformat()[:7] == month]
+    return sorted(found, key=lambda t: (t.on, t.id))
+
+
+def report(month: str, *, path: Path | None = None) -> dict[str, int]:
+    """Cents spent per category in a month."""
+    totals: dict[str, int] = defaultdict(int)
+    for t in transactions(month, path=path):
+        totals[t.category] += t.amount
+    return dict(sorted(totals.items()))
