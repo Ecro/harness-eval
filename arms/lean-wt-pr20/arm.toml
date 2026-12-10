@@ -1,0 +1,3 @@
+# Baseline for the 2026-12-10 candidates: lean 0.3.10 + main fixes up to #18 + PR #20 (gate reads CI workflows from HEAD). Rules block unchanged.
+git = "https://github.com/Ecro/lean-harness@f39f3eef00d995c4c75e43724fcb355eaaf601f6"
+worktree = true

@@ -1,0 +1,3 @@
+# HR-046 candidate: lean-wt-pr20 plus, in the plan rule, 'Then list up to 5 inputs or failure cases my request implies but does not name, each with the test that will check it.' (superpowers PR #2319).
+git = "https://github.com/Ecro/lean-harness@b5d45e90a94045f9e3964234cad05e7ab108591b"
+worktree = true

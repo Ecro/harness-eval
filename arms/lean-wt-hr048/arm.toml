@@ -1,0 +1,3 @@
+# HR-048 candidate: lean-wt-pr20 plus 'When a test or lint rule can check a lesson, add that check too.' (codemyrules: rule in a linked doc broke 17/56, as a lint rule 0/56).
+git = "https://github.com/Ecro/lean-harness@16912463cf21a69daaeaa06e1f42fb88dc9c531f"
+worktree = true
