@@ -1,6 +1,6 @@
 [project]
 name = "harness-eval"
-version = "0.1.0"
+version = "0.2.0"
 description = "Measure the smallest coding-agent harness that still gives the owner the outcomes they want"
 requires-python = ">=3.12"
 license = "MIT"
