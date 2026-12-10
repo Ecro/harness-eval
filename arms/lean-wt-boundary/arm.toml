@@ -1,0 +1,4 @@
+# Candidate (lean-harness PR #21): "For each limit or threshold you add, test the value exactly at
+# it and one past it." fc6b530 = a7ef874 (0.3.10) + that sentence only; compare with lean-wt-010.
+git = "https://github.com/Ecro/lean-harness@fc6b530365ad1ccdced939f13e6f7ad2ce7c292d"
+worktree = true
