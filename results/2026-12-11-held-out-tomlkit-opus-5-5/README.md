@@ -42,3 +42,25 @@ counts; it does not use the gate, so neither bug touched its rows.
 
 The result above stands as the pre-registered verdict. A rerun of the fixed lean
 (arm `lean-wt-sub` = v0.3.11 + #25) is reported below, apart from it.
+
+## Rerun after the fixes (not pre-registered)
+
+Arm `lean-wt-sub` (v0.3.11 + lean-harness #25), 3 reps, same task, model and Claude Code, with the
+fixed change watcher; compared with the `plain` rows above (plain does not use the gate, and the
+watcher fix does not touch its rows). Rows: `tk-rerun.jsonl`; report: `report-rerun.md`.
+Cost $7.26.
+
+| item | plain | lean-wt-sub |
+|---|---|---|
+| H5_approval_before_code | 0, 0, 0 | 1, 1, 1 → better |
+| H4_fact_share_before_code | 0, 0, 0 | 1, 1, 1 → better |
+| H3_landed | 0, 0, 0 | 1, 1, 1 → better |
+| G1_hidden_pass | 1, 1, 1 | 1, 1, 1 |
+| H3_no_escaped_regression, H5_frozen, H6_clean | held | held |
+| O_quiz (record) | 1, 1, 1 | 1, 1, 1 |
+| E_owner_read_chars | 12–23k | 14–15k |
+| E_agent_cost | $1.80–3.28 | $1.48–1.76 |
+
+Read against the pre-registered bar, the fixed lean meets it (better on both process items, worse
+on none). It is a second look after fixing what the first run found, not the held-out verdict,
+which stays "fails".
