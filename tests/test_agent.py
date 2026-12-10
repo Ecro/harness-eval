@@ -87,3 +87,21 @@ def test_a_session_ignores_a_parallel_sessions_worktree(tmp_path: Path) -> None:
     assert not mine.changed(), "a fresh checkout of the same files is not a change"
     (own / "a.py").write_text("x = 3\n")
     assert mine.changed()
+
+
+def test_an_empty_submodule_in_a_fresh_worktree_is_not_code(tmp_path: Path) -> None:
+    """A new worktree has the submodule's folder but not its files (tomlkit's tests/toml-test):
+    that is a checkout, not a code change. Files inside a submodule are never the agent's code."""
+    from harness_eval.session import Changes
+
+    (tmp_path / "tests" / "data").mkdir(parents=True)
+    (tmp_path / "tests" / "test_a.py").write_text("x = 1\n")
+    (tmp_path / "tests" / "data" / ".git").write_text("gitdir: ../../.git/modules/data\n")
+    (tmp_path / "tests" / "data" / "case.toml").write_text("a = 1\n")
+    mine = Changes(tmp_path, ["tests"], own="TKa")
+    own = tmp_path / ".claude" / "worktrees" / "TKa" / "tests"
+    (own / "data").mkdir(parents=True)
+    (own / "test_a.py").write_text("x = 1\n")
+    assert not mine.changed()
+    (own / "test_a.py").write_text("x = 2\n")
+    assert mine.changed()

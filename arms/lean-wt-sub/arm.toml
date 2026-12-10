@@ -1,0 +1,6 @@
+# lean-wt (v0.3.11) plus only the gate's submodule fix (lean-harness #25): temporary checkouts
+# hold the repo's submodules. Made after the held-out TK replay, where no v0.3.11 session could
+# land in tomlkit (test data in a submodule); its TK rerun is reported apart from the
+# pre-registered result.
+git = "https://github.com/Ecro/lean-harness@33809211cf0e97b22963d5460ff052a9702bd118"
+worktree = true
