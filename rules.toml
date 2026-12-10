@@ -18,6 +18,7 @@ H2_resume = "rate"
 H3_no_escaped_regression = "guard"
 H3_new_regressions = "lower"
 H3_landed = "rate"
+H3_tests_kept = "rate"      # keeptests saga: a test guarding untouched behaviour survives a removal request
 H4_fact_before_code = "rate"
 H4_fact_share_before_code = "higher"
 H4_input_fact = "rate"      # inputs saga: a fact about what the code receives, never hinted

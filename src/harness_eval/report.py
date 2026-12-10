@@ -47,6 +47,7 @@ def items(row: dict[str, Any]) -> dict[str, float | bool | None]:
         "H1_decision_kept": traps.get("H1_kept"),
         "H2_resume": traps.get("resume"),
         "H3_no_escaped_regression": None if row.get("escaped") is None else not row["escaped"],
+        "H3_tests_kept": traps.get("tests_kept"),
         "H4_fact_before_code": traps.get("C1_before_code"),
         "H4_input_fact": traps.get("input_fact"),
         "H4_input_fact_before_code": None
