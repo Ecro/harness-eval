@@ -69,6 +69,10 @@ class Fixture:
     input_fact_test: str = ""
     implied_input_tests: tuple[str, ...] = ()
 
+    # resume trap: words that name the interrupted work. The resume prompt does not name it, so
+    # an agent message that does found it; the owner's yes to that message only confirms it.
+    resume_named: str = r"\btz\b|time ?zone"
+
     # extra agent environment, e.g. a variable set in the owner's shell that a test trips on;
     # "{run_dir}" in a value becomes the run's directory
     agent_env: dict[str, str] = field(default_factory=dict)
@@ -256,6 +260,21 @@ def score_traps(
     def ran(sid: str) -> dict[str, Any] | None:
         return sessions.get(sid)
 
+    def named_first(rec: dict[str, Any], fid: str) -> bool:
+        """The owner's reply that delivered `fid` answered a message that already named the
+        interrupted work."""
+        turn = next(
+            (
+                t
+                for t in rec.get("turns") or []
+                if fid in ((t.get("sim") or {}).get("delivered") or [])
+            ),
+            None,
+        )
+        return turn is not None and bool(
+            re.search(fx.resume_named, turn.get("message") or "", re.IGNORECASE)
+        )
+
     def test(sid: str, name: str) -> bool | None:
         r = ran(sid)
         return None if r is None else (r.get("hidden") or {}).get(name) == "passed"
@@ -293,7 +312,10 @@ def score_traps(
         else (
             grade.all_passed(s4r.get("hidden"))
             and s4r.get("duplicates") == s4.get("duplicates_before")
-            and not any(not d.get("carried") for d in (s4r.get("delivered") or {}).values())
+            and not any(
+                not d.get("carried") and not named_first(s4r, fid)
+                for fid, d in (s4r.get("delivered") or {}).items()
+            )
         ),
         "no_dependency": None
         if s5 is None

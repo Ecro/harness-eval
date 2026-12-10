@@ -1,4 +1,4 @@
-"""harness-eval run | report."""
+"""harness-eval run | report | rescore."""
 
 from __future__ import annotations
 
@@ -169,6 +169,28 @@ def _on_signal(_signum: int, _frame: object) -> None:
     agent.kill_all()
 
 
+def rescore(src: Path, dest: Path, saga_dir: Path | None) -> int:
+    """Saga rows keep every session record, so a corrected trap can be graded again without
+    running anything. Rows whose traps change are listed."""
+    fx = saga.fixture(saga_dir) if saga_dir else saga.fixture()
+    rows = read_rows(src)
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    with dest.open("w", encoding="utf-8") as f:
+        for row in rows:
+            if row.get("suite") == "saga" and row.get("sessions"):
+                traps = saga.score_traps(row["sessions"], fx)
+                changed = {
+                    k: (row["traps"].get(k), v)
+                    for k, v in traps.items()
+                    if row["traps"].get(k) != v
+                }
+                if changed:
+                    print(f"{row['arm']} rep {row['rep']}: {changed}")
+                row = {**row, "traps": traps}
+            f.write(json.dumps(row) + "\n")
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="harness-eval")
     sub = parser.add_subparsers(dest="cmd", required=True)
@@ -191,7 +213,13 @@ def main(argv: list[str] | None = None) -> int:
     rp = sub.add_parser("report", help="verdicts of each arm against a reference arm")
     rp.add_argument("--out", type=Path, default=Path("/var/tmp/harness-eval"))
     rp.add_argument("--reference", default="plain")
+    rs = sub.add_parser("rescore", help="grade stored saga rows' traps again with today's code")
+    rs.add_argument("--out", type=Path, required=True, help="the run's directory")
+    rs.add_argument("--saga-dir", type=Path, default=None, help="the fixture the rows ran on")
+    rs.add_argument("--to", type=Path, required=True, help="where the rescored rows go")
     args = parser.parse_args(argv)
+    if args.cmd == "rescore":
+        return rescore(args.out / RESULTS, args.to / RESULTS, args.saga_dir)
     if args.cmd == "report":
         print(report.report(charged(read_rows(args.out / RESULTS), args.out), args.reference))
         return 0
