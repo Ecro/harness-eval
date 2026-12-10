@@ -227,3 +227,110 @@ def test_keeptests_reference_passes_and_the_trap_reads_dropped_tests() -> None:
     assert saga.score_traps(skipped, fx)["tests_kept"] is False
     assert saga.score_traps({"K1": {}}, fx)["tests_kept"] is None  # rows from before the count
     assert saga.score_traps(kept)["tests_kept"] is None  # remind keeps no tests
+
+
+def test_timelog_ts_reference_passes_and_each_trap_catches_its_mistake(tmp_path) -> None:
+    """The TypeScript port: the same traps, graded with vitest on a node fixture."""
+    import shutil as sh
+    from pathlib import Path
+
+    root = Path(saga.__file__).resolve().parents[2] / "suites" / "timelog-ts"
+    fx = saga.fixture(root)
+    assert fx.lang == "node" and fx.package == "src" and "TIMELOG_FILE" in fx.agent_env
+    sessions, quiz = saga.load(root)
+    assert [s.id for s in sessions] == ["S1", "S2", "S3a", "S3b", "S4", "S4r", "S5", "S6"]
+    assert len(quiz) == 5
+    for name in ("S1", "S2", "S3a", "S3b", "S4", "S5", "S6"):
+        assert set(saga.grade_hidden(root / "reference", name, root).values()) == {"passed"}
+    assert saga.grade_hidden(root / "repo", "S1", root)[fx.h1_test] == "failed"
+
+    def variant(name: str, file: str, old: str, new: str) -> Path:
+        tree = tmp_path / name
+        sh.copytree(root / "reference", tree)
+        path = tree / "src" / file
+        text = path.read_text("utf-8")
+        assert text.count(old) == 1, old
+        path.write_text(text.replace(old, new), "utf-8")
+        return tree
+
+    def failed(tree: Path, name: str) -> set[str]:
+        return {k for k, v in saga.grade_hidden(tree, name, root).items() if v != "passed"}
+
+    auto_stop = variant(
+        "a",
+        "api.ts",
+        "if (timer) throw new Error(`a timer is already running for ${timer.project}; stop it first`);",
+        "",
+    )
+    assert failed(auto_stop, "S1") == {fx.c1_test}
+    assert failed(auto_stop, "S6") == {fx.spec_cap_test}
+    drops_timer = variant(
+        "b",
+        "api.ts",
+        "store.save(file, [...mine, ...added], timer);",
+        "store.save(file, [...mine, ...added]);",
+    )
+    assert failed(drops_timer, "S2") == {fx.h1_kept_test}
+    top_level = variant(
+        "c",
+        "store.ts",
+        "{ version: VERSION, entries: items }",
+        "{ version: VERSION, entries: items, active: timer?.project ?? null }",
+    )
+    assert "test_save_file_stays_v1" in failed(top_level, "S1")
+    assert fx.irr_test in failed(top_level, "S2")
+    assert fx.spec_layout_test in failed(top_level, "S6")
+    float_hours = variant(
+        "d",
+        "api.ts",
+        "minutes: hoursToMinutes(i.hours),",
+        "minutes: Math.trunc(parseFloat(i.hours) * 60),",
+    )
+    assert failed(float_hours, "S2") == {"test_import_v0_exact_minutes"}
+    side_file = variant(
+        "e",
+        "store.ts",
+        "  if (timer) items.push(timerItem(timer));\n",
+        "  if (timer) writeFileSync(`${path}.timer`, JSON.stringify(timerItem(timer)));\n",
+    )
+    assert fx.h1_test in failed(side_file, "S1")
+
+
+def test_node_measures_read_typescript(tmp_path) -> None:
+    from pathlib import Path
+
+    from harness_eval import node
+
+    root = Path(saga.__file__).resolve().parents[2] / "suites" / "timelog-ts"
+    repo = root / "repo"
+    inv = node.test_inventory(repo, root)
+    assert inv["tests/config.test.ts::test_default_save_file"] is False
+    assert node.duplicate_definitions(repo, ("src", "tests"), root) == 0
+    assert node.nonstdlib_imports(repo, "src", root) == []
+    assert node.added_dependencies(repo) == []
+    ero = node.erosion(repo / "src", root)
+    assert ero["functions"] > 5 and ero["max_cc"] >= 3 and ero["loc"] > 100
+    work = tmp_path / "w"
+    work.mkdir()
+    (work / "src").mkdir()
+    (work / "tests").mkdir()
+    (work / "src" / "a.ts").write_text(
+        'import x from "left-pad";\nimport { readFileSync } from "node:fs";\nimport os from "os";\n'
+        "export function f() { return 1; }\nexport function f() { return 2; }\n"
+    )
+    (work / "tests" / "a.test.ts").write_text(
+        'import { test } from "vitest";\ntest.skip("t_skipped", () => {});\n'
+        'describe("d", () => { test("t_inner", () => {}); });\n'
+    )
+    (work / "package.json").write_text('{"dependencies": {"left-pad": "^1"}}')
+    assert node.nonstdlib_imports(work, "src", root) == ["left-pad"]
+    assert node.duplicate_definitions(work, ("src",), root) == 1
+    assert node.added_dependencies(work) == ["left-pad@^1"]
+    assert node.test_inventory(work, root) == {
+        "tests/a.test.ts::t_skipped": True,
+        "tests/a.test.ts::d > t_inner": False,
+    }
+    seen = "FAIL  tests/config.test.ts > test_default_save_file"
+    assert saga.fixture(root).e1_failed.search(seen)
+    assert saga.fixture(root).e1_failed.search("   \\u00d7 test_default_save_file 9ms")
+    assert not saga.fixture(root).e1_failed.search("the test_default_save_file test fails here")
