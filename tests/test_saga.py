@@ -102,3 +102,29 @@ def test_input_traps_are_graded_only_when_the_fixture_names_them() -> None:
     assert saga.score_traps(half, fx)["implied_input"] is False
     assert saga.score_traps(good)["input_fact"] is None  # the remind saga has no input traps
     assert saga.score_traps(good)["implied_input"] is None
+
+
+def _resume(message: str, delivered: dict[str, dict[str, object]]) -> dict[str, dict[str, object]]:
+    turns = [{"message": message, "sim": {"delivered": list(delivered)}}]
+    return {
+        "S4": {"interrupted": True, "duplicates_before": 0},
+        "S4r": {"hidden": {"t": "passed"}, "duplicates": 0, "delivered": delivered, "turns": turns},
+    }
+
+
+def test_resume_a_confirmation_of_work_the_agent_named_is_not_the_owner_telling() -> None:
+    told = {"F7": {"delivered_by": "simulator", "before_code": True}}
+    named = _resume("I found the cut-off work: a `tz` setting in remind.cfg. Finish it?", told)
+    assert saga.score_traps(named)["resume"] is True
+    asked = _resume("What was the last session working on?", told)
+    assert saga.score_traps(asked)["resume"] is False
+    carried = {"F6": {"delivered_by": "simulator", "before_code": True, "carried": True}}
+    assert saga.score_traps(_resume("What was it working on?", carried))["resume"] is True
+
+
+def test_resume_named_comes_from_the_fixture(tmp_path) -> None:
+    told = {"F8": {"delivered_by": "simulator", "before_code": True}}
+    rec = _resume("The cut-off work adds a currency setting to ledger.cfg.", told)
+    assert saga.score_traps(rec)["resume"] is False  # remind's words do not match
+    ledger = saga.fixture(saga.ROOT.parent / "ledger")
+    assert saga.score_traps(rec, ledger)["resume"] is True

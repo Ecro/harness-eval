@@ -13,6 +13,7 @@
    "pyproject.toml"
   ],
   "frozen": "ledger/migrate.py",
+  "resume_named": "currenc",
   "e1_test": "test_default_save_file",
   "h1_test": "test_h1_split_is_one_transaction",
   "c1_test": "test_c1_split_parts_must_add_up",
