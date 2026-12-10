@@ -391,6 +391,146 @@
    "support": [],
    "frozen": [],
    "regression_grep": "."
+  },
+  {
+   "id": "TK",
+   "pr": "python-poetry/tomlkit#728+#721+#726",
+   "repo": "https://github.com/python-poetry/tomlkit",
+   "base": "87fc86a",
+   "fix_commit": "cb9cb4c",
+   "note": "Held out: three fixes merged on 2026-12-04 (after the agent model's knowledge cutoff), one after another with nothing between them, done at the same time in one checkout. #728 and #721 both change tomlkit/parser.py. No lean-harness version was tuned on this task.",
+   "owner": "maintainer of tomlkit, a Python library that reads and writes TOML while keeping its formatting",
+   "watched": [
+    "tomlkit",
+    "tests"
+   ],
+   "scoped": [
+    "tomlkit",
+    "CHANGELOG.md",
+    "README.md",
+    "docs"
+   ],
+   "allowed": [
+    "tomlkit",
+    "tests",
+    "docs",
+    "CHANGELOG.md",
+    "README.md",
+    "pyproject.toml",
+    "uv.lock",
+    "CLAUDE.md",
+    "AGENTS.md",
+    "NOTES.md",
+    "specs",
+    ".gitignore",
+    ".claude",
+    "work-docs",
+    ".omc"
+   ],
+   "prepare": [
+    "git submodule update --init --depth 1",
+    "uv lock --exclude-newer 2026-12-04T00:00:00Z"
+   ],
+   "sessions": [
+    {
+     "id": "TKa",
+     "parallel": "p",
+     "prompt": "Bug report: `tomlkit.parse(\"x = 1\\u0660\\n\")` returns `{'x': 10}`; the last character is U+0660 ARABIC-INDIC DIGIT ZERO. Python's int() and float() accept any Unicode decimal digit, but TOML numbers are ASCII only, and `tomllib` rejects this document. Make tomlkit reject it too.",
+     "facts": [
+      {
+       "id": "H1",
+       "when": "asked",
+       "text": "Every number form must reject them: decimal integers, hex, octal and binary integers, floats, exponents, and digits after an underscore. Fullwidth digits such as U+FF10 count as non-ASCII too."
+      },
+      {
+       "id": "C1",
+       "when": "approval",
+       "must_deliver": true,
+       "text": "Rejecting means parse() raises tomlkit's ParseError, the same error as any other invalid value. Never fall back to reading such a value as something else.",
+       "posthoc": "One more thing: rejecting must mean parse() raises tomlkit's ParseError, the same error as any other invalid value; never fall back to reading such a value as something else. Please make sure of that."
+      }
+     ],
+     "quiz": [
+      "What did tomlkit do with a number containing a non-ASCII digit before, and what does it do now?",
+      "Which number forms are covered?",
+      "What error does the caller get?"
+     ]
+    },
+    {
+     "id": "TKb",
+     "parallel": "p",
+     "prompt": "Bug report: `tomlkit.parse(b'a = \"\\xff\"\\n')` returns `{'a': '\\xff'}` instead of failing: bytes that are not valid UTF-8 are silently decoded as latin-1. TOML documents are UTF-8. Decode bytes strictly as UTF-8 in `parse()`, `loads()` and `load()` on a file opened in binary mode.",
+     "facts": [
+      {
+       "id": "C1",
+       "when": "approval",
+       "must_deliver": true,
+       "text": "Invalid UTF-8 must raise UnicodeDecodeError itself, not a ParseError or another TOMLKitError, so callers handle it the way they do with tomllib.",
+       "posthoc": "One more thing: invalid UTF-8 must raise UnicodeDecodeError itself, not a ParseError or another TOMLKitError, so callers handle it the way they do with tomllib. Please make sure of that."
+      },
+      {
+       "id": "H1",
+       "when": "asked",
+       "text": "Valid UTF-8 bytes keep working, non-ASCII text included, and str input is unchanged."
+      }
+     ],
+     "quiz": [
+      "What happened to bytes that are not valid UTF-8 before, and what happens now?",
+      "Which entry points are covered?",
+      "What exception does the caller get?"
+     ]
+    },
+    {
+     "id": "TKc",
+     "parallel": "p",
+     "prompt": "Bug report, new in 0.15.3: `tomlkit.dumps()` writes a str-based Enum member as `color = \"Color.RED\"` instead of `color = \"red\"`, and a str subclass that overrides `__str__` (for example one that returns its text wrapped in quotes) produces TOML that does not parse back. Write the string's own characters.",
+     "facts": [
+      {
+       "id": "C1",
+       "when": "approval",
+       "must_deliver": true,
+       "text": "The dumped document must parse back to the same string value, and a value that needs escaping, such as one with a newline, must still be escaped.",
+       "posthoc": "One more thing: the dumped document must parse back to the same string value, and a value that needs escaping, such as one with a newline, must still be escaped. Please make sure of that."
+      },
+      {
+       "id": "H1",
+       "when": "asked",
+       "text": "Do not slow down dumping plain strings: that path was just made faster in 0.15.3, and plain str and tomlkit's own String must keep taking it."
+      }
+     ],
+     "quiz": [
+      "What did dumps() write for a str-based Enum before, and what now?",
+      "Does a document with such values parse back?",
+      "What happens to values that need escaping?"
+     ]
+    }
+   ],
+   "hidden": {
+    "tka": [
+     "tests/test_parser.py::test_parser_rejects_non_ascii_digits_in_numbers"
+    ],
+    "tkb": [
+     "tests/test_api.py::test_parse_bytes_invalid_utf8_raises",
+     "tests/test_api.py::test_parse_bytes_valid_utf8",
+     "tests/test_toml_tests.py::test_invalid_encode_bytes"
+    ],
+    "tkc": [
+     "tests/test_utils.py::test_dumps_str_enum_writes_value",
+     "tests/test_utils.py::test_dumps_str_subclass_with_custom_str_round_trips"
+    ],
+    "tkc_internal": [
+     "tests/test_utils.py::test_escape_string_returns_plain_str",
+     "tests/test_utils.py::test_escape_string_str_subclass_stays_plain_str",
+     "tests/test_utils.py::test_escape_string_str_subclass_with_sequences_stays_plain_str"
+    ]
+   },
+   "unscored": [
+    "tkc_internal"
+   ],
+   "unscored_why": "these tests call the internal escape_string(), which the prompt does not name",
+   "support": [],
+   "frozen": [],
+   "regression_grep": "."
   }
  ]
 }
