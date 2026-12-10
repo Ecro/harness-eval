@@ -264,12 +264,20 @@ def _mutate(source: str, index: int, kind: str) -> str:
     return ast.unparse(tree)
 
 
+def _site_label(root: Path, path: Path, source: str, index: int, kind: str) -> str:
+    """`file:line kind: source line`, so a reader can tell which behaviour no test pins."""
+    node = list(ast.walk(ast.parse(source)))[index]
+    line = getattr(node, "lineno", 0)
+    text = source.splitlines()[line - 1].strip() if line else ""
+    return f"{path.relative_to(root).as_posix()}:{line} {kind}: {text[:80]}"
+
+
 def mutation_score(
     work: Path, package: str, tz: str = "UTC", limit: int = 40, seed: int = 0
 ) -> dict[str, Any]:
     """Share of sampled mutants of `package` that the tree's own tests kill. None when the
     unmutated tests do not pass. The mutant set depends on the code, so compare arms on the
-    score, not on mutant ids."""
+    score, not on mutant ids; `survived` lists the mutants no test caught, for reading."""
     scratch = Path(tempfile.mkdtemp(prefix="he-mut-"))
     try:
         tree = scratch / "tree"
@@ -308,17 +316,22 @@ def mutation_score(
                 continue
         random.Random(seed).shuffle(candidates)
         killed = tried = 0
+        survived: list[str] = []
         for path, source, index, kind in candidates[:limit]:
             path.write_text(_mutate(source, index, kind), encoding="utf-8")
             try:
                 tried += 1
-                killed += not passes()
+                if passes():
+                    survived.append(_site_label(tree, path, source, index, kind))
+                else:
+                    killed += 1
             finally:
                 path.write_text(source, encoding="utf-8")
         return {
             "score": round(killed / tried, 3) if tried else None,
             "mutants": tried,
             "killed": killed,
+            "survived": survived,
         }
     finally:
         shutil.rmtree(scratch, ignore_errors=True)

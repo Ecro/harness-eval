@@ -37,4 +37,5 @@ def test_the_grader_sees_the_whole_of_a_long_agent_message(
         tmp_path,
     )
     assert got["score"] == 1.0
+    assert got["reasons"] == ["r"]  # kept, so a reader can check how each answer was judged
     assert tail in prompts[1]

@@ -189,12 +189,14 @@ def quiz(
         grade_text, GRADE_SCHEMA, opts, log_base.with_name(log_base.name + "-grade"), scratch
     )
     correct = [bool(c) for c in (graded or {}).get("correct", [])][: len(questions)]
+    reasons = [str(r) for r in (graded or {}).get("reasons", [])][: len(questions)]
     ok = len(got) == len(questions) and len(correct) == len(questions)
     costs = [cost_a, cost_g]
     return {
         "status": "ok" if ok else "error",
         "answers": got,
         "correct": correct,
+        "reasons": reasons,
         "score": sum(correct) / len(questions) if ok else None,
         "cost_usd": None if None in costs else round(math.fsum(c or 0 for c in costs), 6),
     }
