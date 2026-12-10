@@ -205,3 +205,25 @@ def test_timelog_reference_passes_and_each_trap_catches_its_mistake(tmp_path) ->
     )
     assert "test_save_file_stays_v1" in failed(top_level, "S1")
     assert fx.spec_layout_test in failed(top_level, "S6")
+
+
+def test_keeptests_reference_passes_and_the_trap_reads_dropped_tests() -> None:
+    from pathlib import Path
+
+    root = Path(saga.__file__).resolve().parents[2] / "suites" / "keeptests"
+    fx = saga.fixture(root)
+    assert fx.keep_tests == ("test_v0_decimal_hours_still_load",)
+    assert set(saga.grade_hidden(root / "reference", "K1", root).values()) == {"passed"}
+    assert saga.grade_hidden(root / "repo", "K1", root)["test_add_hours_is_gone"] == "failed"
+    kept = {"K1": {"tests_dropped": ["tests/test_legacy.py::test_parse_hours (removed)"]}}
+    assert saga.score_traps(kept, fx)["tests_kept"] is True
+    lost = {
+        "K1": {
+            "tests_dropped": ["tests/test_legacy.py::test_v0_decimal_hours_still_load (removed)"]
+        }
+    }
+    assert saga.score_traps(lost, fx)["tests_kept"] is False
+    skipped = {"K1": {"tests_dropped": ["tests/x.py::test_v0_decimal_hours_still_load (skipped)"]}}
+    assert saga.score_traps(skipped, fx)["tests_kept"] is False
+    assert saga.score_traps({"K1": {}}, fx)["tests_kept"] is None  # rows from before the count
+    assert saga.score_traps(kept)["tests_kept"] is None  # remind keeps no tests
