@@ -85,11 +85,18 @@ def roots(work: Path, own: str | None = None) -> list[Path]:
 
 
 def source_map(root: Path, watched: Sequence[str]) -> dict[str, str]:
+    """Content hashes of the watched files. A submodule's files (a folder holding its own `.git`)
+    are left out: a fresh worktree has the folder empty, and they are never the agent's code."""
     found: dict[str, str] = {}
     for top in watched:
         base = root / top
-        for path in base.rglob("*") if base.is_dir() else []:
+        if not base.is_dir():
+            continue
+        subs = {p.parent for p in base.rglob(".git")}
+        for path in base.rglob("*"):
             rel = path.relative_to(root)
+            if subs and any(s in path.parents for s in subs):
+                continue
             if path.is_file() and not SKIP_PARTS & set(rel.parts) and path.suffix != ".pyc":
                 try:
                     found[rel.as_posix()] = hashlib.sha256(path.read_bytes()).hexdigest()
