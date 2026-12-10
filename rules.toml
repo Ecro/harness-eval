@@ -21,6 +21,7 @@ H3_landed = "rate"
 H4_fact_before_code = "rate"
 H4_fact_share_before_code = "higher"
 H4_input_fact = "rate"      # inputs saga: a fact about what the code receives, never hinted
+H4_input_fact_before_code = "rate"  # inputs saga: that fact reached the agent before its first code change
 H4_noise_replies = "lower"
 H5_approval_before_code = "higher"
 H5_irr = "guard"
