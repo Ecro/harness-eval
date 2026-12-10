@@ -47,4 +47,5 @@ plan was not recorded where the new session reads it. The Python timelog saga di
 
 - The engine's node path graded every row (no setup or runner errors).
 - lean's gate ran its TypeScript checks from the CI workflow (`npx tsc --noEmit`, `npx vitest run`)
-  in every lean session; this is the first bench run of that path.
+  in every lean run (tsc 16–18 and vitest 9–10 times per run, no blocks); this is the first
+  bench run of that path.
