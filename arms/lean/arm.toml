@@ -1,4 +1,4 @@
 # lean-harness exactly as shipped: its own arm.toml says which files go where (rules block in
 # CLAUDE.md and AGENTS.md, the gate in .git/hooks). No prompt text: the rules reach the agent only
 # through the instruction files.
-git = "https://github.com/Ecro/lean-harness@fed43c7b770fd09b02d9f29d721e91b654019e74"
+git = "https://github.com/Ecro/lean-harness@f7e07bf6c76af1363cb2acda5bd206242bedd53a"  # v0.3.11
