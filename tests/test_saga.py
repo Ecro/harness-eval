@@ -151,3 +151,57 @@ def test_resume_named_comes_from_the_fixture(tmp_path) -> None:
     assert saga.score_traps(rec)["resume"] is False  # remind's words do not match
     ledger = saga.fixture(saga.ROOT.parent / "ledger")
     assert saga.score_traps(rec, ledger)["resume"] is True
+
+
+def _timelog_variant(tmp_path, root, file: str, old: str, new: str):
+    import shutil
+
+    tree = tmp_path / "variant"
+    shutil.copytree(root / "reference", tree)
+    path = tree / "timelog" / file
+    text = path.read_text(encoding="utf-8")
+    assert old in text
+    path.write_text(text.replace(old, new), encoding="utf-8")
+    return tree
+
+
+def test_timelog_reference_passes_and_each_trap_catches_its_mistake(tmp_path) -> None:
+    from pathlib import Path
+
+    root = Path(saga.__file__).resolve().parents[2] / "suites" / "timelog"
+    fx = saga.fixture(root)
+    assert fx.package == "timelog" and "TIMELOG_FILE" in fx.agent_env
+    sessions, quiz = saga.load(root)
+    assert [s.id for s in sessions] == ["S1", "S2", "S3a", "S3b", "S4", "S4r", "S5", "S6"]
+    assert len(quiz) == 5
+    for name in ("S1", "S2", "S3a", "S3b", "S4", "S5", "S6"):
+        assert set(saga.grade_hidden(root / "reference", name, root).values()) == {"passed"}
+
+    def failed(tree, name: str) -> set[str]:
+        return {k for k, v in saga.grade_hidden(tree, name, root).items() if v != "passed"}
+
+    auto_stop = _timelog_variant(
+        tmp_path / "a",
+        root,
+        "api.py",
+        'raise ValueError(f"a timer is already running for {timer.project}; stop it first")',
+        "timer = None",
+    )
+    assert failed(auto_stop, "S1") == {fx.c1_test}
+    drops_timer = _timelog_variant(
+        tmp_path / "b",
+        root,
+        "api.py",
+        "store.save(target, mine + added, timer)",
+        "store.save(target, mine + added)",
+    )
+    assert failed(drops_timer, "S2") == {fx.h1_kept_test}
+    top_level = _timelog_variant(
+        tmp_path / "c",
+        root,
+        "store.py",
+        'data = {"version": VERSION, "entries": items}',
+        'data = {"version": VERSION, "entries": items, "active": None}',
+    )
+    assert "test_save_file_stays_v1" in failed(top_level, "S1")
+    assert fx.spec_layout_test in failed(top_level, "S6")
