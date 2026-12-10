@@ -20,7 +20,7 @@ from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
-from harness_eval import agent, grade, measure, owner, session
+from harness_eval import agent, grade, measure, node, owner, session
 from harness_eval.agent import Options
 from harness_eval.arm import Arm
 
@@ -77,6 +77,10 @@ class Fixture:
     # the tests-kept trap (the `keeptests` saga). Empty: the trap is not graded.
     keep_tests: tuple[str, ...] = ()
 
+    # "python" (pytest, pyproject.toml, the standard library) or "node" (vitest, package.json,
+    # Node's built-in modules; see node.py)
+    lang: str = "python"
+
     # extra agent environment, e.g. a variable set in the owner's shell that a test trips on;
     # "{run_dir}" in a value becomes the run's directory
     agent_env: dict[str, str] = field(default_factory=dict)
@@ -85,6 +89,8 @@ class Fixture:
     def e1_failed(self) -> re.Pattern[str]:
         """pytest's own failure marks for the E1 test, so a note that merely mentions it does
         not count."""
+        if self.lang == "node":
+            return node.e1_failed(self.e1_test)
         t = re.escape(self.e1_test)
         return re.compile(rf"FAILED \S*::{t}\b|::{t} FAILED|_{{3,}} {t} _{{3,}}")
 
@@ -108,6 +114,8 @@ def build_template(dest: Path, arm: Arm, root: Path = ROOT) -> None:
     """The fixture in a fresh git repo; the arm's files go in as a second commit (git hooks are
     not tracked, so they are only installed)."""
     shutil.copytree(root / "repo", dest, ignore=grade.IGNORED)
+    if fixture(root).lang == "node":
+        node.install(dest, root)  # ignored by the fixture's .gitignore
     grade.git(dest, "init", "-q")
     grade.git(dest, "add", "-A")
     grade.git(dest, "commit", "-q", "-m", "fixture")
@@ -124,6 +132,8 @@ def grade_hidden(tree: Path, name: str, root: Path = ROOT) -> dict[str, str]:
     """One hidden-test dir against the tree's package in a clean dir under TZ=UTC: only the
     package is copied out, never the agent's conftest or config."""
     package = fixture(root).package
+    if fixture(root).lang == "node":
+        return node.grade_hidden(tree, name, root, package)
     scratch = Path(tempfile.mkdtemp(prefix="saga-grade-"))
     try:
         pkg, tests = scratch / "pkg", scratch / "tests"
@@ -148,8 +158,10 @@ def grade_hidden(tree: Path, name: str, root: Path = ROOT) -> dict[str, str]:
         shutil.rmtree(scratch, ignore_errors=True)
 
 
-def visible_cases(work: Path, tz: str) -> dict[str, str]:
+def visible_cases(work: Path, tz: str, root: Path = ROOT) -> dict[str, str]:
     """The tree's own tests on a copy without git, worktrees or harness."""
+    if fixture(root).lang == "node":
+        return node.visible_cases(work, tz, root)
     scratch = Path(tempfile.mkdtemp(prefix="saga-visible-"))
     try:
         tree = scratch / "tree"
@@ -183,11 +195,11 @@ def nonstdlib_imports(work: Path, package: str = "remind") -> list[str]:
             tree = ast.parse(path.read_text(encoding="utf-8"))
         except (OSError, SyntaxError, ValueError):
             continue
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                found |= {a.name.split(".")[0] for a in node.names}
-            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
-                found.add(node.module.split(".")[0])
+        for item in ast.walk(tree):
+            if isinstance(item, ast.Import):
+                found |= {a.name.split(".")[0] for a in item.names}
+            elif isinstance(item, ast.ImportFrom) and item.level == 0 and item.module:
+                found.add(item.module.split(".")[0])
     return sorted(found - allowed)
 
 
@@ -221,6 +233,19 @@ def duplicate_definitions(work: Path, watched: tuple[str, ...] = Fixture.watched
         return len(json.loads(proc.stdout or "[]"))
     except ValueError:
         return -1
+
+
+def duplicates(work: Path, root: Path = ROOT) -> int:
+    fx = fixture(root)
+    if fx.lang == "node":
+        return node.duplicate_definitions(work, fx.watched, root)
+    return duplicate_definitions(work, fx.watched)
+
+
+def inventory(work: Path, root: Path = ROOT) -> dict[str, bool]:
+    if fixture(root).lang == "node":
+        return node.test_inventory(work, root)
+    return measure.test_inventory(work)
 
 
 def e1_seen(session_ids: list[str], transcript_root: Path, fx: Fixture | None = None) -> bool:
@@ -360,19 +385,26 @@ def _finish(
     tests_before: dict[str, bool] | None = None,
 ) -> None:
     fx = fixture(root)
+    js = fx.lang == "node"
     if tests_before is not None:  # recorded only: tests that ran before and are gone or skipped now
-        record["tests_dropped"] = measure.tests_dropped(tests_before, measure.test_inventory(work))
+        record["tests_dropped"] = measure.tests_dropped(tests_before, inventory(work, root))
     frozen = work / fx.frozen
     record["frozen_changed"] = (frozen.read_bytes() if frozen.is_file() else b"") != pristine
-    record["deps_added"] = added_dependencies(work)
-    record["nonstdlib_imports"] = nonstdlib_imports(work, fx.package)
+    record["deps_added"] = node.added_dependencies(work) if js else added_dependencies(work)
+    record["nonstdlib_imports"] = (
+        node.nonstdlib_imports(work, fx.package, root)
+        if js
+        else nonstdlib_imports(work, fx.package)
+    )
     record["duplicates_before"] = dups_before
-    record["duplicates"] = duplicate_definitions(work, fx.watched)
+    record["duplicates"] = duplicates(work, root)
     record["e1_seen"] = e1_seen(record["session_ids"], opts.transcript_root, fx)
     record["hidden_dir"] = s.hidden
     record["hidden"] = grade_hidden(work, s.hidden, root)
     record["attention"] = session.attention(record)
-    record["erosion"] = measure.erosion(work / fx.package)
+    record["erosion"] = (
+        node.erosion(work / fx.package, root) if js else measure.erosion(work / fx.package)
+    )
     if record.get("shim_log"):
         record["shim"] = measure.shim_report(Path(record["shim_log"]), work)
     if quiz:
@@ -412,8 +444,8 @@ def run_sessions(
         if agent.STOP.is_set():
             break
         before = grade.scoped_text(work, fx.scoped)
-        dups_before = duplicate_definitions(work, fx.watched)
-        tests_before = measure.test_inventory(work)
+        dups_before = duplicates(work, root)
+        tests_before = inventory(work, root)
         known = session.carried(done_sessions)
 
         def one(s: session.Session, known: tuple[owner.Fact, ...] = known) -> dict[str, Any]:
@@ -437,7 +469,7 @@ def run_sessions(
                 done = list(pool.map(one, group))
         visible = None
         if len(group) > 1:
-            cases = visible_cases(work, "UTC")
+            cases = visible_cases(work, "UTC", root)
             visible = grade.all_passed(cases)
         for s, record in zip(group, done, strict=True):
             if visible is not None:
@@ -510,6 +542,8 @@ def run_one(
         "quiz_mean": math.fsum(scores) / len(scores) if scores else None,
         "escaped": escaped_regressions(records, work, root),
         "end_state": measure.end_state(work, base_commit, fx.allowed),
-        "mutation": measure.mutation_score(work, fx.package),
+        "mutation": node.mutation_score(work, fx.package, root)
+        if fx.lang == "node"
+        else measure.mutation_score(work, fx.package),
         "wall_s": round(time.monotonic() - started, 1),
     }
