@@ -1,0 +1,6 @@
+# Candidate (lean-harness PR #22): the summary sorts choices as "You decided:", "You left to me:"
+# and "I decided without asking:". abbab41 = a7ef874 (0.3.10) + that change only.
+# Pre-registered: adopt only if quiz Q4 >= 30/48 over remind + ledger x3 (reference 42/96) and no
+# deciding item is worse than lean-wt-010.
+git = "https://github.com/Ecro/lean-harness@abbab41d83e068e6406eba8a65e95decd8f44cee"
+worktree = true
