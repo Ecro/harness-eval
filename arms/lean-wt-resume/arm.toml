@@ -1,0 +1,6 @@
+# Candidate (lean-harness PR #28): v0.3.12 plus a resume rule. Once a plan is approved, its
+# decisions go into the spec before any code; a session resuming cut-off work treats that spec,
+# code and tests as approved and asks only about what they leave open. Pre-registered in
+# results/2026-12-11-lean-resume-opus-5-5/PREREG.md.
+git = "https://github.com/Ecro/lean-harness@e53abfe544e58975b5f885ee9713c22afdcf13c8"
+worktree = true
