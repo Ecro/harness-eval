@@ -317,6 +317,7 @@ def run(
         ),
         # H5: turn index of the first code change and of the owner's first approval
         "first_code_turn": first_code,
+        "resume_of": session.resume_of,  # the cut-off session whose approved work this finishes
         "first_approval_turn": first_approval,
         "shim_log": str(shim_log) if shim_dir is not None else None,
         "handoff": "\n\n---\n\n".join(t["message"] for t in turns if t["message"]),

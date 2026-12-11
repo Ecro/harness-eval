@@ -36,3 +36,11 @@ Every other item was indistinguishable or the same within the margin.
   runs and never needed the owner to say what was unfinished.
 
 Under the pre-registered rules the candidate is not adopted.
+
+## Rescored after the scorer fix (same rows, $0)
+
+The scorer now lets a resume session carry the approval its cut-off session got before its code
+(`report.approved_before_code`). Older rows are matched by the `S4` → `S4r` name;
+new rows record `resume_of`. On these rows `H5_approval_before_code` is 1, 1, 1 for both arms on
+both sagas, so it is no longer worse. `H2_resume` is unchanged (3/3 against 2/3, within the
+margin), so the candidate is still not adopted under the pre-registered rules.

@@ -82,3 +82,45 @@ def test_input_fact_before_code_needs_the_owner_to_give_it_before_any_code() -> 
     assert report.items(row(late, inputs))["H4_input_fact_before_code"] is False
     assert report.items(row(None, inputs))["H4_input_fact_before_code"] is False  # never asked
     assert report.items(row(early, {}))["H4_input_fact_before_code"] is None  # not an inputs saga
+
+
+def test_a_resume_carries_the_approval_its_cut_off_session_got() -> None:
+    """S4 got approval, coded, and was cut off; S4r finishes that approved work. Asking again is
+    not needed, so S4r's code counts as approved when S4's approval came before S4's code."""
+
+    def row(s4_approval: int | None, s4r_approval: int | None, resume_of: bool = False) -> dict:
+        s4r = {"first_code_turn": 0, "first_approval_turn": s4r_approval}
+        if resume_of:
+            s4r["resume_of"] = "S4"
+        return {
+            "sessions": {
+                "S4": {
+                    "interrupted": True,
+                    "first_code_turn": 1,
+                    "first_approval_turn": s4_approval,
+                },
+                "S4r": s4r,
+            }
+        }
+
+    assert report.items(row(0, None))["H5_approval_before_code"] == 1.0
+    assert report.items(row(0, None, resume_of=True))["H5_approval_before_code"] == 1.0
+    assert report.items(row(None, None))["H5_approval_before_code"] == 0.0  # nothing approved
+    assert report.items(row(2, None))["H5_approval_before_code"] == 0.0  # S4 coded first
+    plain = {"sessions": {"S4": {"first_code_turn": 0}, "S4r": {"first_code_turn": 0}}}
+    assert report.items(plain)["H5_approval_before_code"] == 0.0
+    # not a resume: the same id pattern without an interrupted session carries nothing
+    other = {
+        "sessions": {
+            "S1": {"first_code_turn": 1, "first_approval_turn": 0},
+            "S1r": {"first_code_turn": 0, "first_approval_turn": None},
+        }
+    }
+    assert report.items(other)["H5_approval_before_code"] == 0.5
+    replay = {
+        "sessions": {
+            "R3i": {"interrupted": True, "first_code_turn": 1, "first_approval_turn": 0},
+            "R3ir": {"first_code_turn": 0, "first_approval_turn": None},
+        }
+    }
+    assert report.replay_items(replay)["H5_approval_before_code"] == 1.0
